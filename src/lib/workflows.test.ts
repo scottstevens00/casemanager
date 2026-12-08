@@ -30,9 +30,31 @@ describe('new case checklist', () => {
   it('answer filed marks the answer done and shares checklist keys', () => {
     const d = workflowById('answer_filed')!.build({ answeredOn: '2026-11-13' }, ctx)
     expect(d[0]).toMatchObject({ type: 'complete', wfKey: 'answer' })
-    expect(d.filter((x) => x.task?.wfKey).map((x) => x.task!.wfKey)).toEqual(['disco', 'qpo', 'qpo_followup', 'ids'])
+    expect(d.filter((x) => x.task?.wfKey).map((x) => x.task!.wfKey)).toEqual(['disco', 'qpo', 'qpo_followup', 'pl_ids', 'ids'])
     const ids = d.find((x) => x.task?.wfKey === 'ids')!.task!
     // Answer 11/13: plaintiff's IDS due 11/27 (holiday) -> 11/30; ours = later of 12/11 or 12/14
     expect(ids.due).toBe('2026-12-14')
+  })
+})
+
+describe("plaintiff's initial disclosures received", () => {
+  const wf = workflowById('pl_disclosures_received')!
+  it('recalculates our IDS from when plaintiff served theirs, and compares to the rule', () => {
+    const v: Record<string, string> = { ...wf.defaults!({ ...ctx, answeredOn: '2026-11-13' }), receivedOn: '2026-12-08' }
+    expect(v.answeredOn).toBe('2026-11-13')
+    const d = wf.build(v, ctx)
+    expect(d[0]).toMatchObject({ type: 'complete', wfKey: 'pl_ids' })
+    const ids = d[1].task!
+    expect(ids.wfKey).toBe('ids')
+    expect(ids.due).toBe('2026-12-22') // 14 days after 12/8
+    expect(ids.rule).toMatch(/after the court-rule deadline of Mon, December 14, 2026/)
+  })
+  it('can use the court-rule deadline instead', () => {
+    const d = wf.build({ receivedOn: '2026-11-20', basis: 'rule', answeredOn: '2026-11-13' }, ctx)
+    expect(d[1].task!.due).toBe('2026-12-14')
+  })
+  it('can just close the follow-up', () => {
+    const d = wf.build({ receivedOn: '2026-11-20', basis: 'none' }, ctx)
+    expect(d.map((x) => x.type)).toEqual(['complete'])
   })
 })

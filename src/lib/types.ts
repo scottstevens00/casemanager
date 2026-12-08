@@ -40,6 +40,8 @@ export interface Case extends Base {
   judge?: string
   partner?: string
   plaintiffCounsel?: string
+  /** Set when you log "Answer filed"; used to recalculate disclosure deadlines. */
+  answeredOn?: ISODate
   notes?: string
   contacts?: Contact[]
 }

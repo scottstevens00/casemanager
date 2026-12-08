@@ -1,7 +1,7 @@
 // "Log what happened" workflows: one event in a case creates the tasks and deadlines that follow from it.
 // Every generated item is shown for review before anything is saved.
 
-import { addBusinessDays, fmtLong, todayISO, type DayRules, type ISODate } from './dates'
+import { addBusinessDays, computeForward, fmtLong, todayISO, type DayRules, type ISODate } from './dates'
 import { describeComputation, ruleById } from './rules'
 import type { CaseEvent, EventKind, Settings, Task } from './types'
 
@@ -35,6 +35,8 @@ export interface WorkflowContext {
   caseType?: string
   /** The case's supervising attorney, if set. */
   partner?: string
+  /** When our answer was filed in this case, if logged. */
+  answeredOn?: ISODate
 }
 
 export interface Workflow {
@@ -249,6 +251,7 @@ export const WORKFLOWS: Workflow[] = [
           task: {
             title: "Plaintiff's initial disclosures due",
             kind: 'followup',
+            wfKey: 'pl_ids',
             category: 'Discovery',
             priority: 'normal',
             status: 'waiting',
@@ -391,6 +394,73 @@ export const WORKFLOWS: Workflow[] = [
           },
         },
       ]
+    },
+  },
+  {
+    id: 'pl_disclosures_received',
+    title: "Plaintiff's initial disclosures received",
+    blurb: 'Closes the follow-up on plaintiff’s disclosures and recalculates when our IDS are due.',
+    fields: [
+      { key: 'receivedOn', label: 'Date plaintiff served their initial disclosures', type: 'date', required: true },
+      {
+        key: 'basis',
+        label: 'Set our IDS due date to',
+        type: 'select',
+        options: [
+          { value: 'received', label: 'A set number of days after plaintiff served theirs' },
+          { value: 'rule', label: 'The court-rule deadline (MCR 2.302(A)(5)(b)(ii))' },
+          { value: 'none', label: "Don't change our IDS date" },
+        ],
+      },
+      { key: 'days', label: 'Days after plaintiff served theirs', type: 'number', showIf: (v) => v.basis === 'received' },
+      {
+        key: 'answeredOn',
+        label: 'Date our answer was filed',
+        type: 'date',
+        help: 'Filled in automatically if you logged “Answer filed”. Used to show the court-rule deadline.',
+      },
+    ],
+    defaults: (ctx) => ({ receivedOn: todayISO(), basis: 'received', days: '14', answeredOn: ctx.answeredOn || '' }),
+    build: (v, ctx) => {
+      const out: Draft[] = [
+        { key: 'pl_done', include: true, type: 'complete', wfKey: 'pl_ids', task: { title: "Mark “Plaintiff's initial disclosures due” received" } },
+      ]
+      if (v.basis === 'none') return out
+      const rule = v.answeredOn ? computed('disclosures_def', v.answeredOn, {}, ctx.rules) : undefined
+      let due: ISODate | undefined
+      let ruleText = ''
+      if (v.basis === 'rule') {
+        if (!rule) return out
+        due = rule.date
+        ruleText = rule.rule
+      } else {
+        const n = Math.max(0, Number(v.days) || 14)
+        const c = computeForward(v.receivedOn, n, 'days', ctx.rules)
+        due = c.date
+        ruleText = `${n} days after plaintiff served their initial disclosures. ${c.steps.join(' ')}`
+        if (rule) {
+          ruleText +=
+            due > rule.date
+              ? ` Note: this is after the court-rule deadline of ${fmtLong(rule.date)} (later of 28 days after our answer or 14 days after plaintiff's disclosures were due, MCR 2.302(A)(5)(b)(ii)).`
+              : ` Court-rule deadline for comparison: ${fmtLong(rule.date)} (MCR 2.302(A)(5)(b)(ii)).`
+        }
+      }
+      out.push({
+        key: 'ids',
+        include: true,
+        type: 'task',
+        task: {
+          title: 'Initial disclosures (IDS)',
+          kind: 'deadline',
+          category: 'Discovery',
+          priority: 'high',
+          status: 'open',
+          due,
+          rule: ruleText,
+          wfKey: 'ids',
+        },
+      })
+      return out
     },
   },
   {

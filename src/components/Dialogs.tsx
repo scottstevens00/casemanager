@@ -112,6 +112,10 @@ export function CaseEditor({ id }: { id?: string }) {
         <Field label="Firm file no.">
           <input className="input" value={c.fileNo || ''} onChange={(e) => set({ fileNo: e.target.value })} />
         </Field>
+        <Field label="Date our answer was filed" help="Set automatically when you log “Answer filed”.">
+          <input className="input" type="date" value={c.answeredOn || ''} onChange={(e) => set({ answeredOn: e.target.value || undefined })} />
+        </Field>
+        <div />
         <Field label="Plaintiff's counsel" className="span-2">
           <input className="input" value={c.plaintiffCounsel || ''} onChange={(e) => set({ plaintiffCounsel: e.target.value })} />
         </Field>
@@ -400,11 +404,11 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
   const [wfId, setWfId] = useState(workflowId || '')
   const wf = workflowById(wfId)
   const c = s.find('cases', caseId)
-  const ctx = useMemo(() => ({ settings: s.settings, rules: dayRules(), caseType: c?.caseType, partner: c?.partner }), [s.settings, c?.caseType, c?.partner])
+  const ctx = useMemo(() => ({ settings: s.settings, rules: dayRules(), caseType: c?.caseType, partner: c?.partner, answeredOn: c?.answeredOn }), [s.settings, c?.caseType, c?.partner, c?.answeredOn])
   const [values, setValues] = useState<Record<string, string>>(() => {
     const w = workflowById(workflowId || '')
     const cs = store.find('cases', initialCase)
-    return w?.defaults?.({ settings: store.settings, rules: dayRules(), caseType: cs?.caseType, partner: cs?.partner }) || {}
+    return w?.defaults?.({ settings: store.settings, rules: dayRules(), caseType: cs?.caseType, partner: cs?.partner, answeredOn: cs?.answeredOn }) || {}
   })
   const [drafts, setDrafts] = useState<Draft[] | null>(null)
   const [usualFor, setUsualFor] = useState('')
@@ -420,12 +424,18 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
     if (!wf) return
     const missing = wf.fields.filter((f) => f.required && !(f.showIf && !f.showIf(values)) && !values[f.key])
     if (missing.length) return toast(`Fill in: ${missing.map((m) => m.label).join(', ')}`, 'warn')
+    if (wf.id === 'pl_disclosures_received' && values.basis === 'rule' && !values.answeredOn) return toast('Add the date our answer was filed to use the court-rule deadline', 'warn')
     // Steps already on this case's list (from the new-case checklist) get updated, not duplicated.
-    const existing = caseId ? s.list('tasks').filter((t) => t.caseId === caseId && t.status !== 'done' && t.wfKey) : []
+    const open = caseId ? s.list('tasks').filter((t) => t.caseId === caseId && t.status !== 'done') : []
+    const existing = open.filter((t) => t.wfKey)
+    // Older follow-ups on plaintiff's disclosures were made before they had a checklist key.
+    const findStep = (key?: string) =>
+      existing.find((t) => t.wfKey === key) ||
+      (key === 'pl_ids' ? open.find((t) => t.kind === 'followup' && /plaintiff'?s initial disclosures/i.test(t.title)) : undefined)
     const mapped: Draft[] = []
     for (const d of wf.build(values, ctx)) {
       if (d.type === 'complete') {
-        const ex = existing.find((t) => t.wfKey === d.wfKey)
+        const ex = findStep(d.wfKey)
         if (ex) mapped.push({ ...d, updateId: ex.id, task: { title: `Mark “${ex.title}” done` } })
         continue
       }
@@ -470,6 +480,7 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
     }
     if (values.to) s.rememberPerson(values.to)
     if (values.assignedBy) s.rememberPerson(values.assignedBy)
+    if (caseId && wf.id === 'answer_filed' && values.answeredOn) s.save('cases', { id: caseId, answeredOn: values.answeredOn })
     if (wf.id === 'new_case' && values.assignedBy?.trim()) {
       const key = values.assignedBy.trim().toLowerCase()
       s.updateSettings({ usualTasks: { ...(s.settings.usualTasks || {}), [key]: drafts.filter((d) => d.include).map((d) => d.key) } })

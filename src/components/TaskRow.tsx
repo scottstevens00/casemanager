@@ -1,4 +1,4 @@
-import { Check as CheckIcon, Clock, Mail, MessageSquareReply, Repeat } from 'lucide-react'
+import { CalendarClock, Check as CheckIcon, Clock, Mail, MessageSquareReply, Repeat } from 'lucide-react'
 import { completeTask, dayRules, dueState, effectiveDue, finishedOnTime, markFollowedUp, reopenTask, snooze } from '../lib/actions'
 import { businessDaysBetween, diffDays, fmtShort, relDay, todayISO, type ISODate } from '../lib/dates'
 import { store } from '../lib/store'
@@ -116,6 +116,16 @@ export function TaskRow({ t, showCase = true, compact }: { t: Task; showCase?: b
             <button className="btn sm" title="I followed up — remind me again later" onClick={() => markFollowedUp(t.id)}>
               <Mail size={13} />
               <span>Followed up</span>
+            </button>
+          )}
+          {(t.wfKey === 'pl_ids' || /plaintiff'?s initial disclosures/i.test(t.title)) && (
+            <button
+              className="btn sm"
+              title="Plaintiff served their disclosures — close this and recalculate our IDS date"
+              onClick={() => openDialog({ type: 'workflow', caseId: t.caseId, workflowId: 'pl_disclosures_received' })}
+            >
+              <CalendarClock size={13} />
+              <span>Received</span>
             </button>
           )}
           <button className="btn sm" title="They responded — loop closed" onClick={() => completeTask(t.id)}>
