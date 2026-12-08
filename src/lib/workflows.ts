@@ -470,7 +470,7 @@ export const WORKFLOWS: Workflow[] = [
 
 const WITH_IDS = 'Goes out with our initial disclosures, on the IDS due date.'
 const QPO_NOTE = (ctx: WorkflowContext) =>
-  ` No deadline of its own. When you mark it sent, a follow-up for the signed copy starts ${ctx.settings.qpoFollowUpBusinessDays} business days later.`
+  ` No deadline of its own. Check it off when it's finished, click Approved once the supervising attorney gives the OK, then Sent when it goes out. Only Sent starts the follow-up for the signed copy, ${ctx.settings.qpoFollowUpBusinessDays} business days later.`
 
 /** Preferred turn-in date: N business days before a deadline. */
 export function turnIn(due: ISODate, ctx: WorkflowContext): ISODate {

@@ -5,6 +5,7 @@ import { buildXlsx, type Cell, type Sheet } from './xlsx'
 import { STATUS_LABEL, TASK_KIND_LABEL, type Case, type CaseEvent, type Task, type TimeEntry } from './types'
 import { codeLabel } from './utbms'
 import { effectiveDue, finishedOnTime } from './taskdates'
+import { isQpo, stageText } from './sendout'
 
 export interface WeekData {
   start: ISODate
@@ -61,13 +62,17 @@ export function weeklyXlsx(w: WeekData, cases: Case[], userName: string, today: 
       const given = isFU ? t.nextFollowUp : t.givenDue
       const court = t.due
       const late = (d?: string) => !done && !!d && d < today
+      const finished = !!t.finishedOn
       const onTime = finishedOnTime(t)
+      const qpo = isQpo(t)
       const notes = [
         t.kind !== 'task' ? TASK_KIND_LABEL[t.kind] : '',
-        t.waitingOn ? `Waiting on ${t.waitingOn}` : '',
+        t.waitingOn && !qpo ? `Waiting on ${t.waitingOn}` : '',
+        qpo && t.approvedOn ? `${t.approvedBy ? t.approvedBy.split(' ')[0] + ' approved' : 'Approved'} ${fmtMDY(t.approvedOn)}` : '',
+        qpo && t.sentOn ? `Sent ${fmtMDY(t.sentOn)}` : '',
         isFU && t.nextFollowUp ? `Next nudge ${fmtMDY(t.nextFollowUp)}` : '',
         t.kind === 'summary' && t.target ? `Goal ${fmtMDY(t.target)}` : '',
-        !done && !isFU && t.kind !== 'summary' && t.target ? `Turn in ${fmtMDY(t.target)}` : '',
+        !done && !finished && !isFU && t.kind !== 'summary' && t.target ? `Turn in ${fmtMDY(t.target)}` : '',
         t.notes || '',
       ]
         .filter(Boolean)
@@ -77,10 +82,10 @@ export function weeklyXlsx(w: WeekData, cases: Case[], userName: string, today: 
         { v: t.title, s: 'wrap' },
         t.assignedBy || '',
         { v: t.assignedOn || '', date: true },
-        { v: isFU ? '' : given || '', date: true, s: late(given) ? 'overdue' : 'date' },
+        { v: isFU ? '' : given || '', date: true, s: late(given) && !finished ? 'overdue' : 'date' },
         { v: court || '', date: true, s: late(court) ? 'overdue' : 'date' },
-        STATUS_LABEL[t.status],
-        { v: t.completedOn || '', date: true },
+        stageText(t, t.caseId ? cmap.get(t.caseId) : undefined) || STATUS_LABEL[t.status],
+        { v: t.finishedOn || t.completedOn || '', date: true },
         onTime === undefined ? '' : onTime ? 'Yes' : { v: 'Late', s: 'overdue' },
         { v: notes, s: 'wrap' },
       ])
@@ -122,12 +127,16 @@ export function weeklyEmailText(w: WeekData, cases: Case[], userName: string, to
     if (!list.length) L.push('  • None')
     for (const t of list) {
       const parts: string[] = []
-      if (!done) {
+      const stage = !done && t.finishedOn ? stageText(t, t.caseId ? cmap.get(t.caseId) : undefined) : undefined
+      if (stage) {
+        if (t.due) parts.push(`goes out by ${fmtMDY(t.due)}`)
+      } else if (!done) {
         if (t.givenDue && t.kind !== 'followup') parts.push(`due${t.assignedBy ? ' to ' + t.assignedBy : ''} ${fmtMDY(t.givenDue)}${t.givenDue < today ? ', overdue' : ''}`)
         if (t.due) parts.push(`${t.givenDue ? 'court date' : 'due'} ${fmtMDY(t.due)}${!t.givenDue && t.due < today ? ', overdue' : ''}`)
       } else if (t.assignedBy) parts.push(`for ${t.assignedBy}`)
       const tail = parts.length ? ` (${parts.join('; ')})` : ''
-      L.push(`  • ${m(t.caseId)} — ${t.title}${t.waitingOn && !done ? ` [waiting on ${t.waitingOn}]` : ''}${tail}`)
+      const tag = stage ? ` [${stage}]` : t.waitingOn && !done ? ` [waiting on ${t.waitingOn}]` : ''
+      L.push(`  • ${m(t.caseId)} — ${t.title}${tag}${tail}`)
     }
     L.push('')
   }

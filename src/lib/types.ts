@@ -89,6 +89,11 @@ export interface Task extends Base {
   nextFollowUp?: ISODate
   followUps?: FollowUpLog[]
   eventId?: ID
+  /** QPO: when you finished it and handed it up for the OK. */
+  finishedOn?: ISODate
+  /** QPO: when the supervising attorney gave the green light, and who. */
+  approvedOn?: ISODate
+  approvedBy?: string
   /** Which checklist step this is (e.g. 'answer', 'ids', 'mil'), so later workflows update it instead of duplicating. */
   wfKey?: string
   completedAt?: number

@@ -1,7 +1,8 @@
 // Common actions on tasks, follow-ups and events.
 
-import { addBusinessDays, addDays, computeForward, diffDays, todayISO, type DayRules, type ISODate } from './dates'
+import { addBusinessDays, addDays, computeForward, diffDays, fmtShort, todayISO, type DayRules, type ISODate } from './dates'
 import { effectiveDue, turnInFor } from './taskdates'
+import { approverFor, firstName, isQpo, sendStage } from './sendout'
 import { store } from './store'
 import type { CaseEvent, Task } from './types'
 import { toast } from './ui'
@@ -9,7 +10,8 @@ import { summaryDatesFor } from './workflows'
 
 export const dayRules = (): DayRules => ({ extraClosed: store.settings.extraClosed })
 
-export { effectiveDue, finishedOnTime } from './taskdates'
+export { effectiveDue, finishedOnTime, openTarget } from './taskdates'
+export { isQpo, sendStage } from './sendout'
 
 export type DueState = 'overdue' | 'today' | 'soon' | 'week' | 'later' | 'none'
 
@@ -26,11 +28,70 @@ export function dueState(d: ISODate | undefined, today = todayISO()): DueState {
 export function completeTask(id: string) {
   const t = store.find('tasks', id)
   if (!t) return
+  // The QPO checks off in steps: finished, then approved, then sent.
+  if (isQpo(t)) return advanceSendOut(id)
   const prev = { status: t.status, completedAt: t.completedAt, completedOn: t.completedOn }
+  store.save('tasks', { id, status: 'done', completedAt: Date.now(), completedOn: todayISO() })
+  toast(t.kind === 'followup' ? 'Loop closed' : 'Done', 'ok', { label: 'Undo', run: () => store.save('tasks', { id, ...prev }) })
+}
+
+const snapshot = (t: Task): Partial<Task> => ({
+  status: t.status,
+  finishedOn: t.finishedOn,
+  approvedOn: t.approvedOn,
+  approvedBy: t.approvedBy,
+  waitingOn: t.waitingOn,
+  sentOn: t.sentOn,
+  completedOn: t.completedOn,
+  completedAt: t.completedAt,
+})
+
+const approver = (t: Task) => approverFor(t, t.caseId ? store.find('cases', t.caseId) : undefined)
+
+/** Moves the QPO to its next step: finished → approved → sent. */
+export function advanceSendOut(id: string) {
+  const t = store.find('tasks', id)
+  if (!t) return
+  const stage = sendStage(t)
+  if (stage === 'drafting') finishSendOut(id)
+  else if (stage === 'awaiting_ok') approveSendOut(id)
+  else if (stage === 'ready') sendOut(id)
+}
+
+/** You finished the QPO and handed it up. No follow-up yet; it waits on the supervising attorney's OK. */
+export function finishSendOut(id: string) {
+  const t = store.find('tasks', id)
+  if (!t) return
+  const prev = snapshot(t)
+  const who = approver(t)
+  store.save('tasks', { id, finishedOn: todayISO(), status: 'waiting', waitingOn: who })
+  const name = firstName(who)
+  toast(name ? `QPO finished — click “${name} approved” when you get the OK` : 'QPO finished — click Approved when you get the OK', 'ok', {
+    label: 'Undo',
+    run: () => store.save('tasks', { id, ...prev }),
+  })
+}
+
+/** The supervising attorney gave the green light; next step is sending it. */
+export function approveSendOut(id: string) {
+  const t = store.find('tasks', id)
+  if (!t) return
+  const prev = snapshot(t)
+  const who = approver(t)
   const today = todayISO()
-  store.save('tasks', { id, status: 'done', completedAt: Date.now(), completedOn: today })
-  const followUp = afterCompleted({ ...t, completedOn: today })
-  toast(followUp ? `QPO sent — follow-up set for ${followUp.nextFollowUp}` : t.kind === 'followup' ? 'Loop closed' : 'Done', 'ok', {
+  store.save('tasks', { id, finishedOn: t.finishedOn || today, approvedOn: today, approvedBy: who, status: 'in_progress', waitingOn: undefined })
+  const name = firstName(who)
+  toast(`${name ? name + ' approved' : 'Approved'} — click Sent when it goes out`, 'ok', { label: 'Undo', run: () => store.save('tasks', { id, ...prev }) })
+}
+
+/** The QPO went out to plaintiff's counsel: closes it and starts the follow-up for the signed copy. */
+export function sendOut(id: string, on: ISODate = todayISO()) {
+  const t = store.find('tasks', id)
+  if (!t) return
+  const prev = snapshot(t)
+  store.save('tasks', { id, finishedOn: t.finishedOn || on, sentOn: on, status: 'done', completedOn: on, completedAt: Date.now(), waitingOn: undefined })
+  const followUp = afterCompleted({ ...t, sentOn: on, status: 'done' })
+  toast(followUp ? `QPO sent — first follow-up ${fmtShort(followUp.nextFollowUp!)}` : 'QPO sent', 'ok', {
     label: 'Undo',
     run: () => {
       store.save('tasks', { id, ...prev })
@@ -39,17 +100,15 @@ export function completeTask(id: string) {
   })
 }
 
-const isQpo = (t: Task) => t.wfKey === 'qpo' || (t.kind === 'task' && /stipulated qpo/i.test(t.title) && !/signed/i.test(t.title))
-
 /**
- * Runs when a task is marked done. Sending the stipulated QPO starts a follow-up for the signed copy,
- * first nudge N business days later (3 by default). Returns the follow-up it created, if any.
+ * Runs when the QPO is marked sent. Starts a follow-up for the signed copy, first nudge N business days
+ * after it went out (3 by default). Returns the follow-up it created, if any.
  */
 export function afterCompleted(t: Task): Task | undefined {
   if (!isQpo(t)) return undefined
   const open = store.list('tasks').filter((x) => x.caseId === t.caseId && x.status !== 'done')
   if (open.some((x) => x.wfKey === 'qpo_followup' || (x.kind === 'followup' && /signed.*qpo/i.test(x.title)))) return undefined
-  const sent = t.completedOn || todayISO()
+  const sent = t.sentOn || t.completedOn || todayISO()
   const days = store.settings.qpoFollowUpBusinessDays
   const next = addBusinessDays(sent, days, dayRules())
   return store.save('tasks', {
@@ -73,6 +132,13 @@ export function afterCompleted(t: Task): Task | undefined {
 }
 
 export function reopenTask(id: string) {
+  const t = store.find('tasks', id)
+  if (t && isQpo(t)) {
+    // Back to the step before sending.
+    const status = t.approvedOn ? 'in_progress' : t.finishedOn ? 'waiting' : 'open'
+    store.save('tasks', { id, status, sentOn: undefined, completedAt: undefined, completedOn: undefined, waitingOn: status === 'waiting' ? approver(t) : undefined })
+    return
+  }
   store.save('tasks', { id, status: 'open', completedAt: undefined, completedOn: undefined })
 }
 

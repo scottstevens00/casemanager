@@ -56,7 +56,7 @@ export function computeReminders(
         push({ key: `t:${t.id}:due:${t.due}:0`, at: localTime(t.due, morning), title: `Due today: ${cl}${t.title}`, body: t.waitingOn ? `Waiting on ${t.waitingOn}.` : '', taskId: t.id, caseId: t.caseId })
       }
     } else if (t.due || t.givenDue) {
-      if (t.givenDue && t.givenDue !== t.due) {
+      if (t.givenDue && t.givenDue !== t.due && !t.finishedOn) {
         const to = t.assignedBy ? ` to ${t.assignedBy}` : ''
         for (const d of settings.deadlineReminderDays) {
           const day = addDays(t.givenDue, -d)
@@ -84,7 +84,7 @@ export function computeReminders(
         })
       }
     }
-    if ((t.kind === 'task' || t.kind === 'deadline') && t.target && t.target !== t.due) {
+    if ((t.kind === 'task' || t.kind === 'deadline') && t.target && t.target !== t.due && !t.finishedOn) {
       push({
         key: `t:${t.id}:turnin:${t.target}`,
         at: localTime(t.target, morning),

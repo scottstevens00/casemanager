@@ -1,5 +1,6 @@
 import { CalendarDays, Repeat, ScanLine, Sparkles } from 'lucide-react'
-import { effectiveDue, sortByDue } from '../lib/actions'
+import { effectiveDue, openTarget, sortByDue } from '../lib/actions'
+import { inSignOff } from '../lib/sendout'
 import { addDays, diffDays, fmtLong, fmtShort, fmtTime, todayISO } from '../lib/dates'
 import { useStore } from '../lib/store'
 import { EVENT_KIND_LABEL, type Task } from '../lib/types'
@@ -14,18 +15,22 @@ export function Today() {
   const nonFU = open.filter((t) => t.kind !== 'followup')
   const ed = (t: Task) => effectiveDue(t)
   const overdue = nonFU.filter((t) => (ed(t) || '9999') < today).sort(sortByDue)
-  const dueToday = nonFU.filter((t) => ed(t) === today || t.target === today).sort(sortByDue)
+  // QPOs you've finished: waiting on the OK, or approved and ready to send.
+  const signOff = nonFU.filter((t) => inSignOff(t) && !overdue.includes(t)).sort(sortByDue)
+  const rest = nonFU.filter((t) => !signOff.includes(t))
+  const tgt = (t: Task) => openTarget(t)
+  const dueToday = rest.filter((t) => ed(t) === today || tgt(t) === today).sort(sortByDue)
   const weekEnd = addDays(today, 7)
   // "This week" counts your turn-in dates too, so things show up while there's still time.
-  const soonest = (t: Task) => [ed(t), t.target].filter(Boolean).sort()[0]
-  const thisWeek = nonFU.filter((t) => {
+  const soonest = (t: Task) => [ed(t), tgt(t)].filter(Boolean).sort()[0]
+  const thisWeek = rest.filter((t) => {
     const d = soonest(t)
-    return !!d && d > today && d <= weekEnd && t.target !== today && !((ed(t) || '9999') < today)
+    return !!d && d > today && d <= weekEnd && tgt(t) !== today && !((ed(t) || '9999') < today)
   }).sort(sortByDue)
   const fus = open.filter((t) => t.kind === 'followup').sort(sortByDue)
   const fuDue = fus.filter((t) => (effectiveDue(t) || '9999') <= today)
   const summaries = nonFU.filter((t) => t.kind === 'summary').sort(sortByDue)
-  const noDate = nonFU.filter((t) => !ed(t) && t.kind === 'task').sort((a, b) => b.createdAt - a.createdAt)
+  const noDate = rest.filter((t) => !ed(t) && t.kind === 'task').sort((a, b) => b.createdAt - a.createdAt)
   const events = s
     .list('events')
     .filter((e) => e.date >= today && e.date <= addDays(today, 14))
@@ -83,6 +88,7 @@ export function Today() {
           {overdue.length > 0 && <Section title="Overdue" tone="red" items={overdue} />}
           <Section title="Today" items={dueToday} empty="Nothing due today." />
           <Section title="Follow-ups to send" icon={<Repeat size={15} />} items={fuDue} empty="No one to chase today." more={fus.length > fuDue.length ? () => navigate('followups') : undefined} moreLabel={`All ${fus.length} open follow-ups`} />
+          {signOff.length > 0 && <Section title="Sign-off and sending" items={signOff} />}
           <Section title="Coming up this week" items={thisWeek} empty="Nothing else due in the next 7 days." />
         </div>
         <div className="stack">

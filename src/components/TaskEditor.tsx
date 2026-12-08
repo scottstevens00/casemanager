@@ -1,6 +1,7 @@
 import { CalendarPlus, Clock, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { afterCompleted, dayRules, turnInDate } from '../lib/actions'
+import { approverFor, firstName, isQpo } from '../lib/sendout'
 import { usesTurnIn } from '../lib/taskdates'
 import { addBusinessDays, fmtLong, fmtShort, todayISO } from '../lib/dates'
 import { taskToIcs, buildIcs } from '../lib/ics'
@@ -35,6 +36,9 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
   const set = (p: Partial<Task>) => setT((x) => ({ ...x, ...p }))
   const cases = s.list('cases').filter((c) => c.status !== 'closed' || c.id === t.caseId)
   const isFU = t.kind === 'followup'
+  const qpo = !isFU && isQpo({ wfKey: t.wfKey, kind: t.kind as TaskKind, title: t.title || '' })
+  const approver = approverFor(t, s.find('cases', t.caseId))
+  const who = firstName(approver)
 
   const save = () => {
     if (!t.title?.trim()) {
@@ -43,6 +47,24 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
     }
     const data = { ...t, title: t.title.trim() }
     if (data.kind === 'followup' && data.status === 'open') data.status = 'waiting'
+    if (qpo) {
+      // The dates drive the step: finished → approved → sent.
+      if (existing?.status === 'done' && data.status !== 'done') data.sentOn = undefined
+      if (data.status === 'done' && !data.sentOn) data.sentOn = data.completedOn || todayISO()
+      if (data.sentOn) {
+        data.status = 'done'
+        data.completedOn = data.sentOn
+        data.finishedOn = data.finishedOn || data.sentOn
+        data.waitingOn = undefined
+      } else if (data.approvedOn) {
+        data.status = 'in_progress'
+        data.approvedBy = data.approvedBy || approver
+        data.waitingOn = undefined
+      } else if (data.finishedOn) {
+        data.status = 'waiting'
+        data.waitingOn = data.waitingOn || approver
+      }
+    }
     if (data.status === 'done' && !data.completedOn) {
       data.completedOn = todayISO()
       data.completedAt = Date.now()
@@ -52,14 +74,11 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
       data.completedAt = undefined
     }
     const saved = store.save('tasks', data as Task)
-    if (saved.status === 'done' && existing?.status !== 'done') {
-      const fu = afterCompleted(saved)
-      if (fu) toast(`QPO sent — follow-up set for ${fu.nextFollowUp}`)
-    }
+    const fu = saved.status === 'done' && existing?.status !== 'done' ? afterCompleted(saved) : undefined
     store.rememberPerson(data.assignedBy)
     if (data.waitingOn) store.rememberPerson(data.waitingOn)
     closeDialog()
-    toast(existing ? 'Saved' : 'Task added')
+    toast(fu ? `QPO sent — first follow-up ${fmtShort(fu.nextFollowUp!)}` : existing ? 'Saved' : 'Task added')
   }
 
   const del = () =>
@@ -239,7 +258,20 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
               </Field>
             </>
           )}
-          {t.status === 'done' && (
+          {qpo && (
+            <>
+              <Field label={`Finished (to ${who || 'the attorney'} for the OK)`}>
+                <input className="input" type="date" value={t.finishedOn || ''} onChange={(e) => set({ finishedOn: e.target.value || undefined })} />
+              </Field>
+              <Field label={`${who || 'Attorney'} approved`}>
+                <input className="input" type="date" value={t.approvedOn || ''} onChange={(e) => set({ approvedOn: e.target.value || undefined })} />
+              </Field>
+              <Field label="Sent to plaintiff's counsel" help={`Starts the follow-up for the signed copy, ${s.settings.qpoFollowUpBusinessDays} business days later`}>
+                <input className="input" type="date" value={t.sentOn || ''} onChange={(e) => set({ sentOn: e.target.value || undefined })} />
+              </Field>
+            </>
+          )}
+          {t.status === 'done' && !qpo && (
             <Field label="Completed on">
               <input className="input" type="date" value={t.completedOn || ''} onChange={(e) => set({ completedOn: e.target.value || undefined })} />
             </Field>

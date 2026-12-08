@@ -427,6 +427,12 @@ h3 {
 .check.hi {
   border-color: var(--red);
 }
+/* Part-way (QPO finished, not yet sent). */
+.check.part {
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green) 22%, var(--card));
+  color: var(--green);
+}
 .task-main {
   flex: 1;
   min-width: 0;

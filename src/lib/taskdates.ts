@@ -7,6 +7,8 @@ import type { Task } from './types'
 /** The date that matters next: the earlier of the deadline you were given and the court date (or the follow-up nudge). */
 export function effectiveDue(t: Task): ISODate | undefined {
   if (t.kind === 'followup') return t.nextFollowUp || t.due
+  // Finished and handed up for the OK: the deadline you were given is met; what's left is getting it out.
+  if (t.finishedOn && t.status !== 'done') return t.due
   const ds = [t.givenDue, t.due].filter(Boolean) as ISODate[]
   if (!ds.length) return undefined
   return ds.sort()[0]
@@ -14,10 +16,16 @@ export function effectiveDue(t: Task): ISODate | undefined {
 
 /** True if finished on or before the deadline given (or the court date when no deadline was given). */
 export function finishedOnTime(t: Task): boolean | undefined {
-  if (t.status !== 'done' || !t.completedOn) return undefined
+  const fin = t.finishedOn || (t.status === 'done' ? t.completedOn : undefined)
+  if (!fin) return undefined
   const d = t.givenDue || t.due
   if (!d) return undefined
-  return t.completedOn <= d
+  return fin <= d
+}
+
+/** The turn-in (or summary goal) date still ahead of you; none once it's finished. */
+export function openTarget(t: Task): ISODate | undefined {
+  return t.finishedOn || t.status === 'done' ? undefined : t.target
 }
 
 /** Preferred turn-in date: `days` business days before the deadline. */

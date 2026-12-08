@@ -2,6 +2,7 @@ import { Repeat, Search } from 'lucide-react'
 import { useState } from 'react'
 import { effectiveDue, sortByDue } from '../lib/actions'
 import { addDays, todayISO } from '../lib/dates'
+import { inSignOff } from '../lib/sendout'
 import { useStore } from '../lib/store'
 import type { Task, TaskKind } from '../lib/types'
 import { navigate, openDialog } from '../lib/ui'
@@ -43,8 +44,12 @@ export function Tasks({ preset: initialPreset = 'all', followups = false }: { pr
   const groups: { title: string; items: Task[] }[] = []
   if (view === 'done') groups.push({ title: 'Completed', items: list })
   else {
-    const g = (title: string, f: (d?: string) => boolean) => groups.push({ title, items: list.filter((t) => f(effectiveDue(t))) })
+    // Finished QPOs waiting on the OK or ready to send get their own group (unless they're overdue).
+    const signOff = list.filter((t) => inSignOff(t) && !((effectiveDue(t) || '9999') < today))
+    const rest = list.filter((t) => !signOff.includes(t))
+    const g = (title: string, f: (d?: string) => boolean) => groups.push({ title, items: rest.filter((t) => f(effectiveDue(t))) })
     g('Overdue', (d) => !!d && d < today)
+    groups.push({ title: 'Sign-off and sending', items: signOff })
     g('Today', (d) => d === today)
     g('Next 7 days', (d) => !!d && d > today && d <= addDays(today, 7))
     g('Next 30 days', (d) => !!d && d > addDays(today, 7) && d <= addDays(today, 30))
