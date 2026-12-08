@@ -2,6 +2,7 @@ import { CalendarPlus, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { dayRules, saveEvent } from '../lib/actions'
 import { fmtLong, fmtShort, todayISO } from '../lib/dates'
+import { circuitCourt, expandCourt, matchCounty, MI_COUNTIES } from '../lib/courts'
 import { buildIcs, eventToIcs } from '../lib/ics'
 import { saveFile } from '../lib/platform'
 import { store, uid, useStore } from '../lib/store'
@@ -22,7 +23,7 @@ export function CaseEditor({ id }: { id?: string }) {
   const set = (p: Partial<Case>) => setC((x) => ({ ...x, ...p }))
   const save = () => {
     if (!c.name?.trim()) return toast('Give the case a short name (e.g. "Adams")', 'warn')
-    const saved = s.save('cases', { ...c, name: c.name.trim() } as Case)
+    const saved = s.save('cases', { ...c, name: c.name.trim(), court: c.court ? expandCourt(c.court) : c.court } as Case)
     s.rememberPerson(c.partner)
     closeDialog()
     if (!existing) {
@@ -90,8 +91,34 @@ export function CaseEditor({ id }: { id?: string }) {
         <Field label="Our client(s)">
           <input className="input" value={c.client || ''} onChange={(e) => set({ client: e.target.value })} />
         </Field>
-        <Field label="Court / county">
-          <input className="input" placeholder="e.g. Genesee County Circuit Court" value={c.court || ''} onChange={(e) => set({ court: e.target.value })} />
+        <Field
+          label="Court"
+          help={
+            matchCounty(c.court || '') ? (
+              <>
+                Will fill in: <b>{expandCourt(c.court || '')}</b>
+              </>
+            ) : (
+              'Type just the county (e.g. Wayne) and it fills in the full court name.'
+            )
+          }
+        >
+          <input
+            className="input"
+            list="mi-courts"
+            placeholder="e.g. Wayne"
+            value={c.court || ''}
+            onChange={(e) => set({ court: e.target.value })}
+            onBlur={(e) => set({ court: expandCourt(e.target.value) })}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === 'Tab') set({ court: expandCourt((e.target as HTMLInputElement).value) })
+            }}
+          />
+          <datalist id="mi-courts">
+            {MI_COUNTIES.map((k) => (
+              <option key={k} value={circuitCourt(k)} />
+            ))}
+          </datalist>
         </Field>
         <Field label="Case number">
           <input className="input" placeholder="e.g. 26-123456-NH" value={c.caseNo || ''} onChange={(e) => set({ caseNo: e.target.value })} />

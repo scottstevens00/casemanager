@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { fmtShort, todayISO } from '../lib/dates'
 import { guessCategory } from '../lib/quickadd'
 import { aiExtractFromImages, aiExtractFromText, aiStatus, prepareAi, type AiStatus } from '../lib/scanner/ai'
+import { courtFromText } from '../lib/courts'
 import { dedupe, headerInfo, parseScheduleText, type Found } from '../lib/scanner/parse'
 import { saveEvent, turnInDate } from '../lib/actions'
 import { useStore } from '../lib/store'
@@ -22,7 +23,7 @@ export function ScannerDialog({ caseId: initialCase }: { caseId?: string }) {
   const [aiProgress, setAiProgress] = useState<number | null>(null)
   const [fileName, setFileName] = useState('')
   const [pasted, setPasted] = useState('')
-  const [header, setHeader] = useState<{ caseNo?: string; judge?: string }>({})
+  const [header, setHeader] = useState<{ caseNo?: string; judge?: string; court?: string }>({})
   const [applyHeader, setApplyHeader] = useState(true)
   const [over, setOver] = useState(false)
   const [usedAi, setUsedAi] = useState(false)
@@ -95,7 +96,7 @@ export function ScannerDialog({ caseId: initialCase }: { caseId?: string }) {
         }
       }
       const merged = dedupe(results).map((f) => (f.date < today && f.include ? { ...f, include: false, note: f.note || 'Date is in the past' } : f))
-      setHeader(headerInfo(all))
+      setHeader({ ...headerInfo(all), court: courtFromText(all) })
       setFound(merged)
       setPhase('review')
       if (!merged.length) toast('No dates found. Try pasting the text of the order.', 'warn')
@@ -141,8 +142,8 @@ export function ScannerDialog({ caseId: initialCase }: { caseId?: string }) {
         } as never)
       }
     }
-    if (c && applyHeader && (header.caseNo || header.judge)) {
-      s.save('cases', { id: c.id, caseNo: c.caseNo || header.caseNo, judge: c.judge || header.judge })
+    if (c && applyHeader && (header.caseNo || header.judge || header.court)) {
+      s.save('cases', { id: c.id, caseNo: c.caseNo || header.caseNo, judge: c.judge || header.judge, court: c.court || header.court })
     }
     closeDialog()
     toast(`Added ${pick.length} date${pick.length === 1 ? '' : 's'}${c ? ' to ' + c.name : ''}`)
@@ -245,14 +246,17 @@ export function ScannerDialog({ caseId: initialCase }: { caseId?: string }) {
               {usedAi ? ', read with the on-device AI and the built-in reader.' : '.'} Check each one against the order before adding.
             </span>
           </div>
-          {c && (header.caseNo || header.judge) && (!c.caseNo || !c.judge) && (
+          {c && ((header.caseNo && !c.caseNo) || (header.judge && !c.judge) || (header.court && !c.court)) && (
             <div style={{ marginBottom: 10 }}>
               <Check
                 checked={applyHeader}
                 onChange={setApplyHeader}
                 label={
                   <span className="small">
-                    Also fill in {c.name}'s {[!c.caseNo && header.caseNo && `case no. ${header.caseNo}`, !c.judge && header.judge && `judge (${header.judge})`].filter(Boolean).join(' and ')}
+                    Also fill in {c.name}'s{' '}
+                    {[!c.court && header.court && `court (${header.court})`, !c.caseNo && header.caseNo && `case no. ${header.caseNo}`, !c.judge && header.judge && `judge (${header.judge})`]
+                      .filter(Boolean)
+                      .join(', ')}
                   </span>
                 }
               />
