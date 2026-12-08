@@ -5,10 +5,12 @@ import { fmtLong, fmtShort, todayISO } from '../lib/dates'
 import { buildIcs, eventToIcs } from '../lib/ics'
 import { saveFile } from '../lib/platform'
 import { store, uid, useStore } from '../lib/store'
-import { CASE_STATUS_LABEL, EVENT_KIND_LABEL, TASK_KIND_LABEL, type Case, type CaseEvent, type CaseStatus, type Contact, type EventKind, type TimeEntry } from '../lib/types'
+import { CASE_STATUS_LABEL, EVENT_KIND_LABEL, TASK_KIND_LABEL, type Case, type CaseEvent, type CaseStatus, type Contact, type EventKind, type Task, type TimeEntry } from '../lib/types'
 import { closeDialog, confirmAction, navigate, openDialog, toast, type Dialog } from '../lib/ui'
 import { ACTIVITY_CODES, roundTenth, suggestCodes, TASK_CODES } from '../lib/utbms'
-import { WORKFLOWS, workflowById, type Draft } from '../lib/workflows'
+import { turnIn, withTurnIn, WORKFLOWS, workflowById, type Draft } from '../lib/workflows'
+import { usesTurnIn } from '../lib/taskdates'
+import { PlaintiffIdsDialog } from './PlaintiffIds'
 import { Check, Field, Modal, PersonInput } from './ui'
 
 // ---------------- Case ----------------
@@ -445,7 +447,8 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
     // Pre-check what you did for this attorney last time.
     const usual = wf.id === 'new_case' && values.assignedBy ? s.settings.usualTasks?.[values.assignedBy.trim().toLowerCase()] : undefined
     setUsualFor(usual ? values.assignedBy.trim() : '')
-    setDrafts(usual ? mapped.map((d) => ({ ...d, include: usual.includes(d.key) })) : mapped)
+    const withDates = withTurnIn(mapped, ctx)
+    setDrafts(usual ? withDates.map((d) => ({ ...d, include: usual.includes(d.key) })) : withDates)
   }
 
   const commit = () => {
@@ -463,7 +466,7 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
     }
     for (const d of drafts.filter((d) => d.include && d.type === 'task' && d.updateId)) {
       const t = d.task!
-      s.save('tasks', { id: d.updateId!, due: t.due, target: t.target, nextFollowUp: t.nextFollowUp, rule: t.rule ?? undefined, ...(t.notes ? { notes: t.notes } : {}) })
+      s.save('tasks', { id: d.updateId!, due: t.due, target: t.target, targetAuto: t.targetAuto, nextFollowUp: t.nextFollowUp, rule: t.rule ?? undefined, ...(t.notes ? { notes: t.notes } : {}) })
       n++
     }
     for (const d of drafts.filter((d) => d.include && d.type === 'task' && !d.updateId)) {
@@ -488,6 +491,8 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
     closeDialog()
     toast(`Added ${n} item${n === 1 ? '' : 's'}${c ? ' to ' + c.name : ''}`)
   }
+
+  if (wf?.custom && wf.id === 'pl_disclosures_received') return <PlaintiffIdsDialog caseId={caseId || initialCase} />
 
   const footer = !wf ? undefined : drafts ? (
     <>
@@ -651,6 +656,11 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
                     )}
                     {d.type === 'event' && d.event!.time ? ` at ${d.event!.time}` : ''}
                   </div>
+                  {d.type === 'task' && d.task?.target && usesTurnIn(d.task as Task) && (
+                    <div className="small" style={{ color: 'var(--gold)', fontWeight: 600, marginTop: 2 }}>
+                      Turn in by {fmtLong(d.task.target)} ({s.settings.turnInBusinessDays} business days before)
+                    </div>
+                  )}
                   {d.updateId && <div className="small" style={{ color: 'var(--blue)', marginTop: 2 }}>Already on your list — this updates its date instead of adding another.</div>}
                   {d.task?.rule && <div className="rule-note">{d.task.rule}</div>}
                   {d.task?.notes && <div className="small muted" style={{ marginTop: 4 }}>{d.task.notes}</div>}
@@ -678,7 +688,13 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
                     const val = e.target.value
                     setDrafts(
                       drafts.map((x, j) =>
-                        j !== i ? x : x.type === 'event' ? { ...x, event: { ...x.event, date: val } } : x.task!.kind === 'followup' ? { ...x, task: { ...x.task, nextFollowUp: val } } : { ...x, task: { ...x.task, due: val } },
+                        j !== i
+                          ? x
+                          : x.type === 'event'
+                            ? { ...x, event: { ...x.event, date: val } }
+                            : x.task!.kind === 'followup'
+                              ? { ...x, task: { ...x.task, nextFollowUp: val } }
+                              : { ...x, task: { ...x.task, due: val || undefined, ...(usesTurnIn(x.task as Task) && x.task!.targetAuto !== false ? { target: val ? turnIn(val, ctx) : undefined, targetAuto: true } : {}) } },
                       ),
                     )
                   }}

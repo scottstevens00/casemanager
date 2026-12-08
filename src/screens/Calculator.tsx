@@ -1,6 +1,6 @@
 import { Calculator as CalcIcon, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { dayRules } from '../lib/actions'
+import { dayRules, turnInDate } from '../lib/actions'
 import { courtHolidays, fmtLong, isISODate, todayISO } from '../lib/dates'
 import { describeComputation, RULE_GROUPS, RULES } from '../lib/rules'
 import { useStore } from '../lib/store'
@@ -43,6 +43,8 @@ export function Calculator() {
         status: 'open',
         priority: backward || /answer|appeal|amd|disc/.test(rule.id) ? 'high' : 'normal',
         due: result.date,
+        target: turnInDate(result.date),
+        targetAuto: true,
         caseId: caseId || undefined,
         rule: describeComputation(rule, result),
         source: 'Deadline calculator',
@@ -113,6 +115,9 @@ export function Calculator() {
                   Deadline
                 </div>
                 <div className="big">{fmtLong(result.date)}</div>
+                <div className="small" style={{ color: 'var(--gold)', fontWeight: 650, marginTop: 2 }}>
+                  Your turn-in date: {fmtLong(turnInDate(result.date))} ({s.settings.turnInBusinessDays} business days before)
+                </div>
                 <ol className="steps">
                   {result.steps.map((st, i) => (
                     <li key={i}>{st}</li>

@@ -84,6 +84,16 @@ export function computeReminders(
         })
       }
     }
+    if ((t.kind === 'task' || t.kind === 'deadline') && t.target && t.target !== t.due) {
+      push({
+        key: `t:${t.id}:turnin:${t.target}`,
+        at: localTime(t.target, morning),
+        title: `Turn in today: ${cl}${t.title}`,
+        body: t.due ? `Your preferred turn-in date. Due ${fmtLong(t.due)}.` : 'Your preferred turn-in date.',
+        taskId: t.id,
+        caseId: t.caseId,
+      })
+    }
     if (t.kind === 'summary' && t.target) {
       push({
         key: `t:${t.id}:target:${t.target}`,

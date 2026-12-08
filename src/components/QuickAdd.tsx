@@ -1,6 +1,6 @@
 import { CornerDownLeft, Plus } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
-import { dayRules } from '../lib/actions'
+import { dayRules, turnInDate } from '../lib/actions'
 import { addBusinessDays, fmtShort, todayISO } from '../lib/dates'
 import { parseQuickAdd } from '../lib/quickadd'
 import { store, useStore } from '../lib/store'
@@ -42,7 +42,8 @@ export function QuickAdd({ caseId }: { caseId?: string }) {
         givenDue: undefined,
         category: 'Correspondence',
       }
-    return base
+    // A court date typed with "court 12/1" gets your preferred turn-in date.
+    return parsed.courtDue ? { ...base, target: turnInDate(parsed.courtDue), targetAuto: true } : base
   }
 
   const add = () => {

@@ -77,6 +77,12 @@ export function Settings() {
                 }}
               />
             </Field>
+            <Field label="Preferred turn-in date" help="Business days before a calculated deadline">
+              <input className="input" type="number" min={0} value={st.turnInBusinessDays} onChange={(e) => s.updateSettings({ turnInBusinessDays: Math.max(0, Number(e.target.value) || 0) })} />
+            </Field>
+            <Field label="First QPO follow-up" help="Business days after the QPO is sent">
+              <input className="input" type="number" min={1} value={st.qpoFollowUpBusinessDays} onChange={(e) => s.updateSettings({ qpoFollowUpBusinessDays: Math.max(1, Number(e.target.value) || 3) })} />
+            </Field>
             <Field label="Summary report goal" help="Business days after the deposition or meeting">
               <input className="input" type="number" min={1} value={st.summaryTargetDays} onChange={(e) => s.updateSettings({ summaryTargetDays: Math.max(1, Number(e.target.value) || 10) })} />
             </Field>

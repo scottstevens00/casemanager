@@ -112,6 +112,7 @@ export function taskToIcs(t: Task, c?: Case): IcsItem | undefined {
     t.assignedBy ? `Assigned by ${t.assignedBy}${t.assignedOn ? ' on ' + t.assignedOn : ''}` : '',
     t.givenDue ? `Deadline given: ${t.givenDue}` : '',
     t.due && t.kind !== 'followup' ? `Court / actual due date: ${t.due}` : '',
+    t.target && t.kind !== 'followup' && t.kind !== 'summary' ? `Preferred turn-in: ${t.target}` : '',
     t.kind === 'summary' && t.target ? `Goal date: ${t.target}` : '',
     t.waitingOn ? `Waiting on: ${t.waitingOn}` : '',
     t.notes,

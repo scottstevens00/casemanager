@@ -67,6 +67,7 @@ export function weeklyXlsx(w: WeekData, cases: Case[], userName: string, today: 
         t.waitingOn ? `Waiting on ${t.waitingOn}` : '',
         isFU && t.nextFollowUp ? `Next nudge ${fmtMDY(t.nextFollowUp)}` : '',
         t.kind === 'summary' && t.target ? `Goal ${fmtMDY(t.target)}` : '',
+        !done && !isFU && t.kind !== 'summary' && t.target ? `Turn in ${fmtMDY(t.target)}` : '',
         t.notes || '',
       ]
         .filter(Boolean)

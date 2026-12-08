@@ -3,6 +3,7 @@
 
 import { addBusinessDays, computeForward, fmtLong, todayISO, type DayRules, type ISODate } from './dates'
 import { describeComputation, ruleById } from './rules'
+import { turnInFor, usesTurnIn } from './taskdates'
 import type { CaseEvent, EventKind, Settings, Task } from './types'
 
 export interface WorkflowField {
@@ -43,6 +44,8 @@ export interface Workflow {
   id: string
   title: string
   blurb: string
+  /** Has its own screen instead of the generic form. */
+  custom?: boolean
   fields: WorkflowField[]
   defaults?: (ctx: WorkflowContext) => Record<string, string>
   build: (v: Record<string, string>, ctx: WorkflowContext) => Draft[]
@@ -116,8 +119,6 @@ export const WORKFLOWS: Workflow[] = [
           notes: 'Affirmative defenses go in the responsive pleading (MCR 2.111(F)(3)).' + (ans ? '' : ' Add the due date once you know when the complaint was served.'),
         },
       })
-      const sameDay = ans?.date
-      const sameDayNote = 'Goes out the same day as the answer.'
       // Our IDS wait for plaintiff's: due at the later of 28 days after our answer or 14 days after plaintiff's are due.
       const ids = ans ? computed('disclosures_def', ans.date, {}, ctx.rules) : undefined
       out.push({
@@ -139,13 +140,13 @@ export const WORKFLOWS: Workflow[] = [
         key: 'disco',
         include: true,
         type: 'task',
-        task: { ...base, title: 'Discovery requests to plaintiff (interrogatories, requests to produce, requests to admit)', kind: 'task', category: 'Discovery', due: sameDay, wfKey: 'disco', notes: sameDayNote },
+        task: { ...base, title: 'Discovery requests to plaintiff (interrogatories, requests to produce, requests to admit)', kind: 'task', category: 'Discovery', due: ids?.date, wfKey: 'disco', notes: WITH_IDS },
       })
       out.push({
         key: 'qpo',
         include: true,
         type: 'task',
-        task: { ...base, title: "Stipulated QPO with cover letter and email to plaintiff's counsel", kind: 'task', category: 'Correspondence', due: sameDay, wfKey: 'qpo', notes: sameDayNote + ' Log the send with “Letter or email sent” — or log “Answer filed” — to start the follow-up.' },
+        task: { ...base, title: "Stipulated QPO with cover letter and email to plaintiff's counsel", kind: 'task', category: 'Correspondence', due: ids?.date, wfKey: 'qpo', notes: WITH_IDS + QPO_NOTE(ctx) },
       })
       if (v.medmal === '1') {
         const amd = v.aomFiled ? computed('amd', v.aomFiled, {}, ctx.rules) : undefined
@@ -188,62 +189,15 @@ export const WORKFLOWS: Workflow[] = [
   {
     id: 'answer_filed',
     title: 'Answer filed',
-    blurb: 'Same-day discovery requests and stipulated QPO, the QPO follow-up, plaintiff’s initial disclosures, and our IDS deadline.',
+    blurb: 'Marks the answer done, sets plaintiff’s initial-disclosure date, and puts our IDS, discovery requests and QPO on the IDS due date.',
     fields: [{ key: 'answeredOn', label: 'Date the answer was filed', type: 'date', required: true }],
     build: (v, ctx) => {
       const d = v.answeredOn
-      const fu = addBusinessDays(d, ctx.settings.followUpBusinessDays, ctx.rules)
       const ours = computed('disclosures_def', d, {}, ctx.rules)
       const theirs = computed('disclosures_pl', d, {}, ctx.rules)
-      const discResp = computed('disc_response', d, {}, ctx.rules)
+      const pkg = idsPackage(ours.date, ours.rule, ctx)
       return [
         { key: 'answer_done', include: true, type: 'complete', wfKey: 'answer', task: { title: 'Mark “Answer and affirmative defenses” done' } },
-        {
-          key: 'discovery',
-          include: true,
-          type: 'task',
-          task: {
-            title: 'Discovery requests to plaintiff (interrogatories, requests to produce, requests to admit)',
-            kind: 'task',
-            wfKey: 'disco',
-            category: 'Discovery',
-            priority: 'high',
-            due: d,
-            notes: 'Goes out the same day as the answer.',
-          },
-        },
-        {
-          key: 'qpo',
-          include: true,
-          type: 'task',
-          task: {
-            title: "Stipulated QPO with cover letter and email to plaintiff's counsel",
-            kind: 'task',
-            wfKey: 'qpo',
-            category: 'Correspondence',
-            priority: 'high',
-            due: d,
-            notes: 'Goes out the same day as discovery.',
-          },
-        },
-        {
-          key: 'qpo_followup',
-          include: true,
-          type: 'task',
-          task: {
-            title: "Signed stipulated QPO back from plaintiff's counsel",
-            kind: 'followup',
-            wfKey: 'qpo_followup',
-            category: 'Correspondence',
-            priority: 'normal',
-            status: 'waiting',
-            waitingOn: "Plaintiff's counsel",
-            sentOn: d,
-            sentVia: 'letter+email',
-            nextFollowUp: fu,
-            rule: `Follow up ${ctx.settings.followUpBusinessDays} business days after sending (${fmtLong(fu)}).`,
-          },
-        },
         {
           key: 'pl_disclosures',
           include: true,
@@ -261,37 +215,7 @@ export const WORKFLOWS: Workflow[] = [
             rule: theirs.rule,
           },
         },
-        {
-          key: 'disclosures',
-          include: true,
-          type: 'task',
-          task: {
-            title: 'Initial disclosures (IDS)',
-            kind: 'deadline',
-            category: 'Discovery',
-            priority: 'high',
-            due: ours.date,
-            wfKey: 'ids',
-            rule: ours.rule,
-            notes: "After plaintiff's initial disclosures come in. Due at the later of 28 days after our answer or 14 days after plaintiff's disclosures are due (MCR 2.302(A)(5)(b)(ii)).",
-          },
-        },
-        {
-          key: 'pl_discovery',
-          include: true,
-          type: 'task',
-          task: {
-            title: "Plaintiff's answers to our discovery due",
-            kind: 'followup',
-            category: 'Discovery',
-            priority: 'normal',
-            status: 'waiting',
-            waitingOn: 'Plaintiff',
-            due: discResp.date,
-            nextFollowUp: discResp.date,
-            rule: discResp.rule + ' Assumes our discovery is served the day the answer is filed; change the date if not.',
-          },
-        },
+        ...pkg,
       ]
     },
   },
@@ -399,69 +323,10 @@ export const WORKFLOWS: Workflow[] = [
   {
     id: 'pl_disclosures_received',
     title: "Plaintiff's initial disclosures received",
-    blurb: 'Closes the follow-up on plaintiff’s disclosures and recalculates when our IDS are due.',
-    fields: [
-      { key: 'receivedOn', label: 'Date plaintiff served their initial disclosures', type: 'date', required: true },
-      {
-        key: 'basis',
-        label: 'Set our IDS due date to',
-        type: 'select',
-        options: [
-          { value: 'received', label: 'A set number of days after plaintiff served theirs' },
-          { value: 'rule', label: 'The court-rule deadline (MCR 2.302(A)(5)(b)(ii))' },
-          { value: 'none', label: "Don't change our IDS date" },
-        ],
-      },
-      { key: 'days', label: 'Days after plaintiff served theirs', type: 'number', showIf: (v) => v.basis === 'received' },
-      {
-        key: 'answeredOn',
-        label: 'Date our answer was filed',
-        type: 'date',
-        help: 'Filled in automatically if you logged “Answer filed”. Used to show the court-rule deadline.',
-      },
-    ],
-    defaults: (ctx) => ({ receivedOn: todayISO(), basis: 'received', days: '14', answeredOn: ctx.answeredOn || '' }),
-    build: (v, ctx) => {
-      const out: Draft[] = [
-        { key: 'pl_done', include: true, type: 'complete', wfKey: 'pl_ids', task: { title: "Mark “Plaintiff's initial disclosures due” received" } },
-      ]
-      if (v.basis === 'none') return out
-      const rule = v.answeredOn ? computed('disclosures_def', v.answeredOn, {}, ctx.rules) : undefined
-      let due: ISODate | undefined
-      let ruleText = ''
-      if (v.basis === 'rule') {
-        if (!rule) return out
-        due = rule.date
-        ruleText = rule.rule
-      } else {
-        const n = Math.max(0, Number(v.days) || 14)
-        const c = computeForward(v.receivedOn, n, 'days', ctx.rules)
-        due = c.date
-        ruleText = `${n} days after plaintiff served their initial disclosures. ${c.steps.join(' ')}`
-        if (rule) {
-          ruleText +=
-            due > rule.date
-              ? ` Note: this is after the court-rule deadline of ${fmtLong(rule.date)} (later of 28 days after our answer or 14 days after plaintiff's disclosures were due, MCR 2.302(A)(5)(b)(ii)).`
-              : ` Court-rule deadline for comparison: ${fmtLong(rule.date)} (MCR 2.302(A)(5)(b)(ii)).`
-        }
-      }
-      out.push({
-        key: 'ids',
-        include: true,
-        type: 'task',
-        task: {
-          title: 'Initial disclosures (IDS)',
-          kind: 'deadline',
-          category: 'Discovery',
-          priority: 'high',
-          status: 'open',
-          due,
-          rule: ruleText,
-          wfKey: 'ids',
-        },
-      })
-      return out
-    },
+    blurb: 'Compares our IDS date based on the answer with the date based on plaintiff’s disclosures, uses the later one, and moves IDS, discovery requests and the QPO with it.',
+    custom: true,
+    fields: [],
+    build: () => [],
   },
   {
     id: 'discovery_received',
@@ -601,6 +466,109 @@ export const WORKFLOWS: Workflow[] = [
     },
   },
 ]
+
+
+const WITH_IDS = 'Goes out with our initial disclosures, on the IDS due date.'
+const QPO_NOTE = (ctx: WorkflowContext) =>
+  ` No deadline of its own. When you mark it sent, a follow-up for the signed copy starts ${ctx.settings.qpoFollowUpBusinessDays} business days later.`
+
+/** Preferred turn-in date: N business days before a deadline. */
+export function turnIn(due: ISODate, ctx: WorkflowContext): ISODate {
+  return turnInFor(due, ctx.settings.turnInBusinessDays, ctx.rules)
+}
+
+/** Adds the preferred turn-in date to every draft deadline that doesn't have one. */
+export function withTurnIn(drafts: Draft[], ctx: WorkflowContext): Draft[] {
+  return drafts.map((d) => {
+    if (d.type !== 'task' || !d.task || !usesTurnIn(d.task as Task) || !d.task.due || d.task.target) return d
+    return { ...d, task: { ...d.task, target: turnIn(d.task.due, ctx), targetAuto: true } }
+  })
+}
+
+/** Our IDS, discovery requests and stipulated QPO all share the IDS due date; plaintiff's answers come 28 days after. */
+export function idsPackage(idsDue: ISODate, idsRule: string, ctx: WorkflowContext): Draft[] {
+  const resp = computed('disc_response', idsDue, {}, ctx.rules)
+  return [
+    {
+      key: 'disclosures',
+      include: true,
+      type: 'task',
+      task: {
+        title: 'Initial disclosures (IDS)',
+        kind: 'deadline',
+        category: 'Discovery',
+        priority: 'high',
+        due: idsDue,
+        wfKey: 'ids',
+        rule: idsRule,
+        notes: "After plaintiff's initial disclosures come in. Due at the later of 28 days after our answer or 14 days after plaintiff's disclosures are due (MCR 2.302(A)(5)(b)(ii)).",
+      },
+    },
+    {
+      key: 'discovery',
+      include: true,
+      type: 'task',
+      task: {
+        title: 'Discovery requests to plaintiff (interrogatories, requests to produce, requests to admit)',
+        kind: 'task',
+        wfKey: 'disco',
+        category: 'Discovery',
+        priority: 'high',
+        due: idsDue,
+        rule: `Goes out with our initial disclosures (due ${fmtLong(idsDue)}).`,
+        notes: WITH_IDS,
+      },
+    },
+    {
+      key: 'qpo',
+      include: true,
+      type: 'task',
+      task: {
+        title: "Stipulated QPO with cover letter and email to plaintiff's counsel",
+        kind: 'task',
+        wfKey: 'qpo',
+        category: 'Correspondence',
+        priority: 'high',
+        due: idsDue,
+        rule: `Goes out with our initial disclosures (due ${fmtLong(idsDue)}).`,
+        notes: WITH_IDS + QPO_NOTE(ctx),
+      },
+    },
+    {
+      key: 'pl_discovery',
+      include: true,
+      type: 'task',
+      task: {
+        title: "Plaintiff's answers to our discovery due",
+        kind: 'followup',
+        wfKey: 'pl_disco',
+        category: 'Discovery',
+        priority: 'normal',
+        status: 'waiting',
+        waitingOn: 'Plaintiff',
+        due: resp.date,
+        nextFollowUp: resp.date,
+        rule: resp.rule + ' Assumes our discovery requests go out on the IDS due date.',
+      },
+    },
+  ]
+}
+
+export interface IdsChoice {
+  date: ISODate
+  rule: string
+}
+
+/** The two ways to set our IDS date once plaintiff's come in, and which is later. */
+export function idsOptions(receivedOn: ISODate, answeredOn: ISODate | undefined, currentIdsDue: ISODate | undefined, ctx: WorkflowContext) {
+  let fromAnswer: IdsChoice | undefined
+  if (answeredOn) fromAnswer = computed('disclosures_def', answeredOn, {}, ctx.rules)
+  else if (currentIdsDue) fromAnswer = { date: currentIdsDue, rule: 'The IDS due date already in Case Manager (no answer date on file).' }
+  const pc = computeForward(receivedOn, 14, 'days', ctx.rules)
+  const fromPlaintiff: IdsChoice = { date: pc.date, rule: `14 days after plaintiff served their initial disclosures. ${pc.steps.join(' ')}` }
+  const later: 'answer' | 'plaintiff' = fromAnswer && fromAnswer.date > fromPlaintiff.date ? 'answer' : 'plaintiff'
+  return { fromAnswer, fromPlaintiff, later, laterDate: later === 'answer' ? fromAnswer!.date : fromPlaintiff.date }
+}
 
 export function workflowById(id: string) {
   return WORKFLOWS.find((w) => w.id === id)

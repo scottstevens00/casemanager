@@ -1,6 +1,7 @@
 import { CalendarPlus, Clock, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
-import { dayRules } from '../lib/actions'
+import { afterCompleted, dayRules, turnInDate } from '../lib/actions'
+import { usesTurnIn } from '../lib/taskdates'
 import { addBusinessDays, fmtLong, fmtShort, todayISO } from '../lib/dates'
 import { taskToIcs, buildIcs } from '../lib/ics'
 import { saveFile } from '../lib/platform'
@@ -50,7 +51,11 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
       data.completedOn = undefined
       data.completedAt = undefined
     }
-    store.save('tasks', data as Task)
+    const saved = store.save('tasks', data as Task)
+    if (saved.status === 'done' && existing?.status !== 'done') {
+      const fu = afterCompleted(saved)
+      if (fu) toast(`QPO sent — follow-up set for ${fu.nextFollowUp}`)
+    }
     store.rememberPerson(data.assignedBy)
     if (data.waitingOn) store.rememberPerson(data.waitingOn)
     closeDialog()
@@ -205,10 +210,25 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
               </Field>
               <Field label={t.kind === 'summary' ? 'Hard deadline' : 'Actual due date (court)'} help={t.kind === 'summary' ? undefined : 'Court or rule deadline, if there is one'}>
                 <div className="row">
-                  <input className="input" type="date" value={t.due || ''} onChange={(e) => set({ due: e.target.value || undefined })} />
+                  <input
+                    className="input"
+                    type="date"
+                    value={t.due || ''}
+                    onChange={(e) => {
+                      const due = e.target.value || undefined
+                      // The preferred turn-in date moves with the deadline unless you've set it yourself.
+                      if (usesTurnIn(t as Task) && (t.targetAuto || !t.target)) set({ due, target: due ? turnInDate(due) : undefined, targetAuto: true })
+                      else set({ due })
+                    }}
+                  />
                   <input className="input" type="time" style={{ width: 120 }} value={t.dueTime || ''} onChange={(e) => set({ dueTime: e.target.value || undefined })} />
                 </div>
               </Field>
+              {t.kind !== 'summary' && (
+                <Field label="Preferred turn-in" help={`${s.settings.turnInBusinessDays} business days before the court date — moves with it unless you change it`}>
+                  <input className="input" type="date" value={t.target || ''} onChange={(e) => set({ target: e.target.value || undefined, targetAuto: false })} />
+                </Field>
+              )}
               <Field label="Category">
                 <select className="select" value={t.category || ''} onChange={(e) => set({ category: e.target.value || undefined })}>
                   <option value="">—</option>

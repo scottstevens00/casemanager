@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { turnInDate } from './lib/actions'
 import { initBackup } from './lib/backup'
 import { initNativeNotifications, startReminderLoop } from './lib/notify'
 import { isNative } from './lib/platform'
@@ -11,6 +12,13 @@ import './styles.css'
 
 async function boot() {
   await store.load()
+  // One-time: give open calculated deadlines a preferred turn-in date.
+  if (!store.meta.migrations?.includes('turnin-v1')) {
+    for (const t of store.list('tasks')) {
+      if (t.status !== 'done' && t.due && !t.target && (t.kind === 'deadline' || (t.kind === 'task' && !!t.rule))) store.save('tasks', { id: t.id, target: turnInDate(t.due), targetAuto: true })
+    }
+    store.updateMeta({ migrations: [...(store.meta.migrations || []), 'turnin-v1'] })
+  }
   if (store.meta.deviceName === 'This device') store.updateMeta({ deviceName: isNative() ? 'Phone' : 'Work PC' })
   await loadTimer()
   initialRoute()

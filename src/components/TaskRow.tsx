@@ -20,6 +20,17 @@ export function DueChip({ date, label, done }: { date?: ISODate; label?: string;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+/** Your preferred turn-in date. Past it is a nudge (amber), not overdue. */
+export function TurnInChip({ date }: { date: ISODate }) {
+  const today = todayISO()
+  const past = date < today
+  return (
+    <span className={`chip ${past || date === today ? 'amber' : 'gold'}`} title={`Preferred turn-in ${date}`}>
+      Turn in · {date === today ? 'Today' : past ? `passed ${fmtShort(date)}` : fmtShort(date)}
+    </span>
+  )
+}
+
 export function SummaryProgress({ t }: { t: Task }) {
   if (t.kind !== 'summary' || !t.due) return null
   const ev = t.eventId ? store.find('events', t.eventId) : undefined
@@ -87,6 +98,7 @@ export function TaskRow({ t, showCase = true, compact }: { t: Task; showCase?: b
           )}
           {!isFU && t.givenDue && <DueChip date={t.givenDue} done={done} label={t.assignedBy ? `To ${t.assignedBy.split(' ')[0]}` : 'Given'} />}
           {!isFU && <DueChip date={t.due} done={done} label={t.givenDue ? 'Court' : t.kind === 'summary' ? 'Due' : undefined} />}
+          {!isFU && !done && t.kind !== 'summary' && t.target && <TurnInChip date={t.target} />}
           {isFU && t.due && t.due !== t.nextFollowUp && <DueChip date={t.due} label="Due" done={done} />}
           {!compact && t.kind === 'summary' && !done && <SummaryProgress t={t} />}
           {isFU && t.waitingOn && (

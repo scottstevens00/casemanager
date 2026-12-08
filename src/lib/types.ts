@@ -66,8 +66,12 @@ export interface Task extends Base {
   due?: ISODate
   /** Deadline the assigning attorney gave you (often earlier than the court date). */
   givenDue?: ISODate
-  /** Soft target date (e.g. summary goal of 10 business days). */
+  /** Preferred turn-in date (5 business days before the deadline), or a summary's 10-business-day goal. */
   target?: ISODate
+  /** True when the turn-in date was worked out automatically, so it moves with the deadline. */
+  targetAuto?: boolean
+  /** Business days between follow-up nudges for this item (defaults to the setting). */
+  followUpEvery?: number
   dueTime?: string
   assignedBy?: string
   assignedOn?: ISODate
@@ -136,6 +140,10 @@ export interface Peer {
 export interface Settings {
   userName: string
   followUpBusinessDays: number
+  /** Preferred turn-in: this many business days before a calculated deadline. */
+  turnInBusinessDays: number
+  /** First nudge on the signed QPO, in business days after it's sent. */
+  qpoFollowUpBusinessDays: number
   summaryTargetDays: number
   summaryHardDays: number
   /** Calendar days before a deadline to remind (0 = day of). */
@@ -167,6 +175,8 @@ export const DEFAULT_CATEGORIES = [
 export const DEFAULT_SETTINGS: Settings = {
   userName: 'Scott Stevens',
   followUpBusinessDays: 5,
+  turnInBusinessDays: 5,
+  qpoFollowUpBusinessDays: 3,
   summaryTargetDays: 10,
   summaryHardDays: 30,
   deadlineReminderDays: [7, 2, 0],

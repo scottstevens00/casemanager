@@ -29,6 +29,8 @@ export interface Meta {
   createdAt: number
   lastBackupAt?: number
   lastBackupError?: string
+  /** One-time data updates already applied on this device. */
+  migrations?: string[]
 }
 
 type RecordOf<C extends Collection> = DB[C][number]

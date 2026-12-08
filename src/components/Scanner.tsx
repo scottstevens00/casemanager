@@ -4,7 +4,7 @@ import { fmtShort, todayISO } from '../lib/dates'
 import { guessCategory } from '../lib/quickadd'
 import { aiExtractFromImages, aiExtractFromText, aiStatus, prepareAi, type AiStatus } from '../lib/scanner/ai'
 import { dedupe, headerInfo, parseScheduleText, type Found } from '../lib/scanner/parse'
-import { saveEvent } from '../lib/actions'
+import { saveEvent, turnInDate } from '../lib/actions'
 import { useStore } from '../lib/store'
 import { EVENT_KIND_LABEL, type CaseEvent, type EventKind } from '../lib/types'
 import { closeDialog, toast } from '../lib/ui'
@@ -122,7 +122,7 @@ export function ScannerDialog({ caseId: initialCase }: { caseId?: string }) {
         // Fill in the MIL placeholder from the new-case checklist instead of adding a second MIL task.
         const placeholder = caseId && /limine|\bMILs?\b/i.test(f.label) ? s.list('tasks').find((t) => t.caseId === caseId && t.wfKey === 'mil' && t.status !== 'done') : undefined
         if (placeholder) {
-          s.save('tasks', { id: placeholder.id, due: f.date, rule: f.line ? `From the scheduling order: “${f.line.slice(0, 200)}”` : `From the scheduling order${f.note ? ' — ' + f.note : ''}` })
+          s.save('tasks', { id: placeholder.id, due: f.date, target: turnInDate(f.date), targetAuto: true, rule: f.line ? `From the scheduling order: “${f.line.slice(0, 200)}”` : `From the scheduling order${f.note ? ' — ' + f.note : ''}` })
           continue
         }
         s.save('tasks', {
@@ -133,6 +133,8 @@ export function ScannerDialog({ caseId: initialCase }: { caseId?: string }) {
           priority: /witness|expert|dispositive|trial|discovery/i.test(f.label) ? 'high' : 'normal',
           category: guessCategory(f.label) || 'Trial prep',
           due: f.date,
+          target: turnInDate(f.date),
+          targetAuto: true,
           source,
           notes: f.note,
           rule: f.line ? `From the order: “${f.line.slice(0, 200)}”` : undefined,

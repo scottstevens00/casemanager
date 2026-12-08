@@ -14,11 +14,13 @@ export function Today() {
   const nonFU = open.filter((t) => t.kind !== 'followup')
   const ed = (t: Task) => effectiveDue(t)
   const overdue = nonFU.filter((t) => (ed(t) || '9999') < today).sort(sortByDue)
-  const dueToday = nonFU.filter((t) => ed(t) === today || (t.kind === 'summary' && t.target === today)).sort(sortByDue)
+  const dueToday = nonFU.filter((t) => ed(t) === today || t.target === today).sort(sortByDue)
   const weekEnd = addDays(today, 7)
+  // "This week" counts your turn-in dates too, so things show up while there's still time.
+  const soonest = (t: Task) => [ed(t), t.target].filter(Boolean).sort()[0]
   const thisWeek = nonFU.filter((t) => {
-    const d = ed(t)
-    return !!d && d > today && d <= weekEnd && !(t.kind === 'summary' && t.target === today)
+    const d = soonest(t)
+    return !!d && d > today && d <= weekEnd && t.target !== today && !((ed(t) || '9999') < today)
   }).sort(sortByDue)
   const fus = open.filter((t) => t.kind === 'followup').sort(sortByDue)
   const fuDue = fus.filter((t) => (effectiveDue(t) || '9999') <= today)

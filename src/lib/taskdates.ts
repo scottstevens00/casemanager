@@ -1,7 +1,7 @@
 // The dates on an assignment: when it was given, the deadline you were given, the actual (court) due date,
 // and when you finished. The earliest open date is the one you work to.
 
-import type { ISODate } from './dates'
+import { addBusinessDays, type DayRules, type ISODate } from './dates'
 import type { Task } from './types'
 
 /** The date that matters next: the earlier of the deadline you were given and the court date (or the follow-up nudge). */
@@ -18,4 +18,14 @@ export function finishedOnTime(t: Task): boolean | undefined {
   const d = t.givenDue || t.due
   if (!d) return undefined
   return t.completedOn <= d
+}
+
+/** Preferred turn-in date: `days` business days before the deadline. */
+export function turnInFor(due: ISODate, days: number, rules: DayRules = {}): ISODate {
+  return addBusinessDays(due, -Math.max(0, days), rules)
+}
+
+/** Tasks whose deadline gets a preferred turn-in date (not follow-ups or summaries, which have their own goal). */
+export function usesTurnIn(t: Pick<Task, 'kind'>): boolean {
+  return t.kind === 'task' || t.kind === 'deadline'
 }

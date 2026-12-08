@@ -1,7 +1,7 @@
 // Common actions on tasks, follow-ups and events.
 
-import { addBusinessDays, addDays, diffDays, todayISO, type DayRules, type ISODate } from './dates'
-import { effectiveDue } from './taskdates'
+import { addBusinessDays, addDays, computeForward, diffDays, todayISO, type DayRules, type ISODate } from './dates'
+import { effectiveDue, turnInFor } from './taskdates'
 import { store } from './store'
 import type { CaseEvent, Task } from './types'
 import { toast } from './ui'
@@ -27,11 +27,49 @@ export function completeTask(id: string) {
   const t = store.find('tasks', id)
   if (!t) return
   const prev = { status: t.status, completedAt: t.completedAt, completedOn: t.completedOn }
-  store.save('tasks', { id, status: 'done', completedAt: Date.now(), completedOn: todayISO() })
-  toast(t.kind === 'followup' ? 'Loop closed' : 'Done', 'ok', {
+  const today = todayISO()
+  store.save('tasks', { id, status: 'done', completedAt: Date.now(), completedOn: today })
+  const followUp = afterCompleted({ ...t, completedOn: today })
+  toast(followUp ? `QPO sent — follow-up set for ${followUp.nextFollowUp}` : t.kind === 'followup' ? 'Loop closed' : 'Done', 'ok', {
     label: 'Undo',
-    run: () => store.save('tasks', { id, ...prev }),
+    run: () => {
+      store.save('tasks', { id, ...prev })
+      if (followUp) store.remove('tasks', followUp.id)
+    },
   })
+}
+
+const isQpo = (t: Task) => t.wfKey === 'qpo' || (t.kind === 'task' && /stipulated qpo/i.test(t.title) && !/signed/i.test(t.title))
+
+/**
+ * Runs when a task is marked done. Sending the stipulated QPO starts a follow-up for the signed copy,
+ * first nudge N business days later (3 by default). Returns the follow-up it created, if any.
+ */
+export function afterCompleted(t: Task): Task | undefined {
+  if (!isQpo(t)) return undefined
+  const open = store.list('tasks').filter((x) => x.caseId === t.caseId && x.status !== 'done')
+  if (open.some((x) => x.wfKey === 'qpo_followup' || (x.kind === 'followup' && /signed.*qpo/i.test(x.title)))) return undefined
+  const sent = t.completedOn || todayISO()
+  const days = store.settings.qpoFollowUpBusinessDays
+  const next = addBusinessDays(sent, days, dayRules())
+  return store.save('tasks', {
+    caseId: t.caseId,
+    title: "Signed stipulated QPO back from plaintiff's counsel",
+    kind: 'followup',
+    wfKey: 'qpo_followup',
+    category: 'Correspondence',
+    priority: 'normal',
+    status: 'waiting',
+    waitingOn: "Plaintiff's counsel",
+    sentOn: sent,
+    sentVia: 'letter+email',
+    nextFollowUp: next,
+    followUpEvery: days,
+    assignedBy: t.assignedBy,
+    assignedOn: sent,
+    rule: `First nudge ${days} business days after the QPO went out.`,
+    source: 'QPO sent',
+  } as Task)
 }
 
 export function reopenTask(id: string) {
@@ -42,14 +80,15 @@ export function markFollowedUp(id: string, note?: string) {
   const t = store.find('tasks', id)
   if (!t) return
   const today = todayISO()
-  const next = addBusinessDays(today, store.settings.followUpBusinessDays, dayRules())
+  const every = t.followUpEvery || store.settings.followUpBusinessDays
+  const next = addBusinessDays(today, every, dayRules())
   store.save('tasks', {
     id,
     status: 'waiting',
     followUps: [...(t.followUps || []), { date: today, note }],
     nextFollowUp: next,
   })
-  toast(`Logged. Next nudge ${next === addDays(today, 1) ? 'tomorrow' : 'in ' + store.settings.followUpBusinessDays + ' business days'}.`)
+  toast(`Logged. Next nudge ${next === addDays(today, 1) ? 'tomorrow' : 'in ' + every + ' business days'}.`)
 }
 
 export function snooze(id: string, businessDays = 1) {
@@ -90,4 +129,57 @@ export function openTasks(): Task[] {
 
 export function caseName(id?: string) {
   return id ? store.find('cases', id)?.name : undefined
+}
+
+/** Preferred turn-in date for a deadline, from Settings (5 business days before by default). */
+export function turnInDate(due: ISODate): ISODate {
+  return turnInFor(due, store.settings.turnInBusinessDays, dayRules())
+}
+
+/**
+ * Sets our IDS due date and moves everything tied to it: discovery requests and the QPO go out the same day,
+ * plaintiff's answers to our discovery come due 28 days later, and each gets a preferred turn-in date.
+ * Closes the follow-up on plaintiff's initial disclosures. Returns a list of what changed.
+ */
+export function applyIdsDate(caseId: string | undefined, idsDue: ISODate, explain: string, plaintiffServedOn?: ISODate): string[] {
+  const changed: string[] = []
+  const open = store.list('tasks').filter((t) => t.caseId === caseId && t.status !== 'done')
+  const turn = turnInDate(idsDue)
+  const ids = open.find((t) => t.wfKey === 'ids') || open.find((t) => /initial disclosures/i.test(t.title) && !/plaintiff/i.test(t.title) && t.kind !== 'followup')
+  if (ids) store.save('tasks', { id: ids.id, due: idsDue, target: turn, targetAuto: true, rule: explain })
+  else
+    store.save('tasks', {
+      caseId,
+      title: 'Initial disclosures (IDS)',
+      kind: 'deadline',
+      category: 'Discovery',
+      priority: 'high',
+      status: 'open',
+      due: idsDue,
+      target: turn,
+      targetAuto: true,
+      wfKey: 'ids',
+      assignedOn: todayISO(),
+      rule: explain,
+    } as Task)
+  changed.push('Initial disclosures (IDS)')
+  const withIds = `Goes out with our initial disclosures (due ${idsDue}).`
+  for (const key of ['disco', 'qpo'] as const) {
+    const t = open.find((x) => x.wfKey === key) || open.find((x) => x.kind === 'task' && (key === 'qpo' ? isQpo(x) : /discovery requests/i.test(x.title)))
+    if (!t) continue
+    store.save('tasks', { id: t.id, due: idsDue, target: turn, targetAuto: true, rule: withIds })
+    changed.push(t.title)
+  }
+  const pd = open.find((x) => x.wfKey === 'pl_disco') || open.find((x) => x.kind === 'followup' && /plaintiff'?s answers to our discovery/i.test(x.title))
+  if (pd) {
+    const r = computeForward(idsDue, 28, 'days', dayRules())
+    store.save('tasks', { id: pd.id, due: r.date, nextFollowUp: r.date, rule: `28 days after our discovery requests go out with the IDS (MCR 2.309(B)(4), 2.310(C)(2), 2.312(B)(1)). ${r.steps.join(' ')}` })
+    changed.push(pd.title)
+  }
+  const pl = open.find((x) => x.wfKey === 'pl_ids') || open.find((x) => x.kind === 'followup' && /plaintiff'?s initial disclosures/i.test(x.title))
+  if (pl && plaintiffServedOn) {
+    store.save('tasks', { id: pl.id, status: 'done', completedAt: Date.now(), completedOn: todayISO(), notes: [pl.notes, `Plaintiff served their initial disclosures ${plaintiffServedOn}.`].filter(Boolean).join('\n') })
+    changed.push(`${pl.title} (closed)`)
+  }
+  return changed
 }
