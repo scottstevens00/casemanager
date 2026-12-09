@@ -42,7 +42,8 @@ export function QuickAdd({ caseId }: { caseId?: string }) {
         givenDue: undefined,
         category: 'Correspondence',
       }
-    // A court date typed with "court 12/1" gets your preferred turn-in date.
+    // "turn in Fri" sets your own turn-in date; otherwise a court date typed with "court 12/1" gets one worked out.
+    if (parsed.turnIn) return { ...base, target: parsed.turnIn, targetAuto: false }
     return parsed.courtDue ? { ...base, target: turnInDate(parsed.courtDue), targetAuto: true } : base
   }
 
@@ -53,7 +54,8 @@ export function QuickAdd({ caseId }: { caseId?: string }) {
     store.rememberPerson(d.assignedBy)
     setText('')
     const when = d.givenDue || d.due
-    toast(`Added${c ? ' to ' + c.name : ''}${when ? ' · due ' + fmtShort(when) : ''}`, 'ok', { label: 'Open', run: () => openDialog({ type: 'task', id: t.id }) })
+    const tgt = 'target' in d ? d.target : undefined
+    toast(`Added${c ? ' to ' + c.name : ''}${when ? ' · due ' + fmtShort(when) : ''}${tgt && !when ? ' · turn in ' + fmtShort(tgt) : ''}`, 'ok', { label: 'Open', run: () => openDialog({ type: 'task', id: t.id }) })
   }
 
   return (
@@ -104,9 +106,10 @@ export function QuickAdd({ caseId }: { caseId?: string }) {
               <span className="chip gold">
                 {parsed.assignedBy && !parsed.followUp ? `Due to ${parsed.assignedBy}` : parsed.followUp ? 'Nudge' : 'Due'} {fmtShort(parsed.due)}
               </span>
-            ) : (
-              <span className="chip ghost">No date — add “by Fri” or “11/20”</span>
+            ) : parsed.turnIn ? null : (
+              <span className="chip ghost">No date — add “by Fri”, “11/20” or “turn in Fri”</span>
             )}
+            {parsed.turnIn && !parsed.followUp && <span className="chip gold">Turn in {fmtShort(parsed.turnIn)}</span>}
             {parsed.courtDue && <span className="chip red">Court {fmtShort(parsed.courtDue)}</span>}
             {parsed.assignedBy && <span className="chip">From {parsed.assignedBy}</span>}
             {parsed.waitingOn && <span className="chip purple">Waiting on {parsed.waitingOn}</span>}
@@ -114,7 +117,7 @@ export function QuickAdd({ caseId }: { caseId?: string }) {
             {parsed.category && <span className="chip ghost">{parsed.category}</span>}
           </div>
           <div className="tiny muted" style={{ marginTop: 6 }}>
-            Enter to add · Shift+Enter for details · “for Heidi by Fri” = who and the deadline she gave · “court 12/1” = court date · “!” = high priority
+            Enter to add · Shift+Enter for details · “for Heidi by Fri” = who and the deadline she gave · “court 12/1” = court date · “turn in Mon” = your own turn-in date · “!” = high priority
           </div>
         </div>
       )}

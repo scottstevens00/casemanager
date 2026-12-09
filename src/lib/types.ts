@@ -142,6 +142,9 @@ export interface Peer {
   lastSync?: number
 }
 
+/** What the task list sorts by: your preferred turn-in dates, or the deadlines themselves. */
+export type TaskSort = 'turnin' | 'deadline'
+
 export interface Settings {
   userName: string
   followUpBusinessDays: number
@@ -163,6 +166,8 @@ export interface Settings {
   weekStartsMonday: boolean
   /** Which checklist items you usually do for each supervising attorney. */
   usualTasks?: Record<string, string[]>
+  /** Task list order: turn-in dates first (default) or deadlines. */
+  taskSort?: TaskSort
 }
 
 export const DEFAULT_CATEGORIES = [
@@ -193,6 +198,7 @@ export const DEFAULT_SETTINGS: Settings = {
   aiEnabled: true,
   theme: 'system',
   weekStartsMonday: true,
+  taskSort: 'turnin',
 }
 
 export const EVENT_KIND_LABEL: Record<EventKind, string> = {

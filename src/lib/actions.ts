@@ -1,16 +1,16 @@
 // Common actions on tasks, follow-ups and events.
 
 import { addBusinessDays, addDays, computeForward, diffDays, fmtShort, todayISO, type DayRules, type ISODate } from './dates'
-import { effectiveDue, turnInFor } from './taskdates'
+import { effectiveDue, sortDate, turnInFor } from './taskdates'
 import { approverFor, firstName, isQpo, sendStage } from './sendout'
 import { store } from './store'
-import type { CaseEvent, Task } from './types'
+import type { CaseEvent, Task, TaskSort } from './types'
 import { toast } from './ui'
 import { summaryDatesFor } from './workflows'
 
 export const dayRules = (): DayRules => ({ extraClosed: store.settings.extraClosed })
 
-export { effectiveDue, finishedOnTime, openTarget } from './taskdates'
+export { effectiveDue, finishedOnTime, openTarget, sortDate } from './taskdates'
 export { isQpo, sendStage } from './sendout'
 
 export type DueState = 'overdue' | 'today' | 'soon' | 'week' | 'later' | 'none'
@@ -181,10 +181,18 @@ export function saveEvent(data: Partial<CaseEvent> & { id?: string }) {
   return ev
 }
 
+/** How the task lists are sorted (the toggle on the Tasks page): turn-in dates by default. */
+export const taskSort = (): TaskSort => store.settings.taskSort || 'turnin'
+
+/** Sorts by turn-in date or deadline, per the toggle; ties go to the earlier real deadline, then priority. */
 export function sortByDue(a: Task, b: Task) {
-  const da = effectiveDue(a) || '9999-12-31'
-  const db = effectiveDue(b) || '9999-12-31'
+  const mode = taskSort()
+  const da = sortDate(a, mode) || '9999-12-31'
+  const db = sortDate(b, mode) || '9999-12-31'
   if (da !== db) return da.localeCompare(db)
+  const ea = effectiveDue(a) || '9999-12-31'
+  const eb = effectiveDue(b) || '9999-12-31'
+  if (ea !== eb) return ea.localeCompare(eb)
   const pr = { high: 0, normal: 1, low: 2 }
   return pr[a.priority] - pr[b.priority]
 }

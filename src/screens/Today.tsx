@@ -19,6 +19,8 @@ export function Today() {
   const signOff = nonFU.filter((t) => inSignOff(t) && !overdue.includes(t)).sort(sortByDue)
   const rest = nonFU.filter((t) => !signOff.includes(t))
   const tgt = (t: Task) => openTarget(t)
+  // Past your own turn-in date: not overdue, but it belongs near the top.
+  const pastTurnIn = rest.filter((t) => !overdue.includes(t) && ed(t) !== today && (tgt(t) || '9999') < today).sort(sortByDue)
   const dueToday = rest.filter((t) => ed(t) === today || tgt(t) === today).sort(sortByDue)
   const weekEnd = addDays(today, 7)
   // "This week" counts your turn-in dates too, so things show up while there's still time.
@@ -30,7 +32,7 @@ export function Today() {
   const fus = open.filter((t) => t.kind === 'followup').sort(sortByDue)
   const fuDue = fus.filter((t) => (effectiveDue(t) || '9999') <= today)
   const summaries = nonFU.filter((t) => t.kind === 'summary').sort(sortByDue)
-  const noDate = rest.filter((t) => !ed(t) && t.kind === 'task').sort((a, b) => b.createdAt - a.createdAt)
+  const noDate = rest.filter((t) => !ed(t) && !tgt(t) && t.kind === 'task').sort((a, b) => b.createdAt - a.createdAt)
   const events = s
     .list('events')
     .filter((e) => e.date >= today && e.date <= addDays(today, 14))
@@ -86,6 +88,7 @@ export function Today() {
       <div className="grid-2">
         <div className="stack">
           {overdue.length > 0 && <Section title="Overdue" tone="red" items={overdue} />}
+          {pastTurnIn.length > 0 && <Section title="Past your turn-in date" tone="amber" items={pastTurnIn} />}
           <Section title="Today" items={dueToday} empty="Nothing due today." />
           <Section title="Follow-ups to send" icon={<Repeat size={15} />} items={fuDue} empty="No one to chase today." more={fus.length > fuDue.length ? () => navigate('followups') : undefined} moreLabel={`All ${fus.length} open follow-ups`} />
           {signOff.length > 0 && <Section title="Sign-off and sending" items={signOff} />}
@@ -133,12 +136,12 @@ export function Today() {
   )
 }
 
-function Section(props: { title: string; items: Task[]; empty?: string; tone?: 'red'; icon?: React.ReactNode; more?: () => void; moreLabel?: string }) {
+function Section(props: { title: string; items: Task[]; empty?: string; tone?: 'red' | 'amber'; icon?: React.ReactNode; more?: () => void; moreLabel?: string }) {
   return (
     <div className="card">
       <div className="card-head">
         {props.icon}
-        <h2 style={{ color: props.tone === 'red' ? 'var(--red)' : undefined }}>{props.title}</h2>
+        <h2 style={{ color: props.tone === 'red' ? 'var(--red)' : props.tone === 'amber' ? 'var(--amber)' : undefined }}>{props.title}</h2>
         <span className="count">{props.items.length || ''}</span>
         <div className="spacer" />
         {props.more && (

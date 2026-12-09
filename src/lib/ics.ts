@@ -2,7 +2,7 @@
 
 import { addDays, type ISODate } from './dates'
 import type { Case, CaseEvent, Task } from './types'
-import { effectiveDue } from './taskdates'
+import { effectiveDue, openTarget } from './taskdates'
 
 function esc(s: string) {
   return s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
@@ -104,9 +104,11 @@ export function buildIcs(items: IcsItem[], calName = 'Case Manager'): string {
 const caseTag = (c?: Case) => (c ? `[${c.name}] ` : '')
 
 export function taskToIcs(t: Task, c?: Case): IcsItem | undefined {
-  const date = effectiveDue(t)
+  const due = effectiveDue(t)
+  // No deadline at all: put it on your turn-in date.
+  const date = due || (t.kind === 'followup' ? undefined : openTarget(t))
   if (!date) return undefined
-  const prefix = t.kind === 'followup' ? 'Follow up: ' : t.kind === 'summary' ? 'Summary due: ' : t.givenDue && date === t.givenDue ? `Due${t.assignedBy ? ' to ' + t.assignedBy : ''}: ` : 'Due: '
+  const prefix = !due ? 'Turn in: ' : t.kind === 'followup' ? 'Follow up: ' : t.kind === 'summary' ? 'Summary due: ' : t.givenDue && date === t.givenDue ? `Due${t.assignedBy ? ' to ' + t.assignedBy : ''}: ` : 'Due: '
   const desc = [
     c?.caption,
     t.assignedBy ? `Assigned by ${t.assignedBy}${t.assignedOn ? ' on ' + t.assignedOn : ''}` : '',

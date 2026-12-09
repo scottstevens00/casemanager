@@ -2,7 +2,7 @@
 // and when you finished. The earliest open date is the one you work to.
 
 import { addBusinessDays, type DayRules, type ISODate } from './dates'
-import type { Task } from './types'
+import type { Task, TaskSort } from './types'
 
 /** The date that matters next: the earlier of the deadline you were given and the court date (or the follow-up nudge). */
 export function effectiveDue(t: Task): ISODate | undefined {
@@ -36,4 +36,16 @@ export function turnInFor(due: ISODate, days: number, rules: DayRules = {}): ISO
 /** Tasks whose deadline gets a preferred turn-in date (not follow-ups or summaries, which have their own goal). */
 export function usesTurnIn(t: Pick<Task, 'kind'>): boolean {
   return t.kind === 'task' || t.kind === 'deadline'
+}
+
+/**
+ * The date a task sorts and groups by. Sorting by turn-in date: the earliest of your preferred turn-in date and its
+ * deadlines. Sorting by deadline: its deadline. Either way, a task with only a turn-in date (nothing assigned, nothing
+ * required by the court) sorts by that date instead of falling to the bottom.
+ */
+export function sortDate(t: Task, mode: TaskSort = 'turnin'): ISODate | undefined {
+  const due = effectiveDue(t)
+  const tgt = t.kind === 'followup' ? undefined : openTarget(t)
+  if (mode === 'deadline') return due || tgt
+  return [due, tgt].filter(Boolean).sort()[0] as ISODate | undefined
 }

@@ -71,3 +71,23 @@ describe('weekly report', () => {
     expect(text).toContain("Clemans — Stipulated QPO with cover letter and email to plaintiff's counsel [Finished — waiting on Heidi's OK] (goes out by 12/18/2026)")
   })
 })
+
+import { sortDate } from './taskdates'
+
+describe('sorting by turn-in date', () => {
+  const base = { id: 'x', createdAt: 0, updatedAt: 0, kind: 'task', status: 'open', priority: 'normal' } as const
+  it('a task with only a turn-in date sorts by it in either mode', () => {
+    const t = { ...base, title: 'Draft the motion', target: '2026-12-14' } as Task
+    expect(sortDate(t, 'turnin')).toBe('2026-12-14')
+    expect(sortDate(t, 'deadline')).toBe('2026-12-14')
+  })
+  it('turn-in mode uses the earlier of turn-in and deadline; deadline mode uses the deadline', () => {
+    const t = { ...base, title: 'IDS', due: '2026-12-21', target: '2026-12-14' } as Task
+    expect(sortDate(t, 'turnin')).toBe('2026-12-14')
+    expect(sortDate(t, 'deadline')).toBe('2026-12-21')
+  })
+  it('a finished task no longer sorts by its turn-in date', () => {
+    const t = { ...base, title: 'Stipulated QPO', wfKey: 'qpo', status: 'waiting', finishedOn: '2026-12-08', due: '2026-12-21', target: '2026-12-14' } as Task
+    expect(sortDate(t, 'turnin')).toBe('2026-12-21')
+  })
+})

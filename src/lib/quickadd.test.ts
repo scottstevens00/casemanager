@@ -13,3 +13,14 @@ describe('quick add', () => {
     expect(p).toMatchObject({ followUp: true, waitingOn: 'Smith', title: 'Signed authorizations' })
   })
 })
+
+describe('turn-in date in quick add', () => {
+  it('reads "turn in Fri" / "aim for 12/15" as your own turn-in date, not a deadline', () => {
+    const p = parseQuickAdd('Clemans: draft motion to compel turn in Fri for Heidi', [{ id: 'c1', name: 'Clemans', status: 'active', createdAt: 0, updatedAt: 0 }], '2026-12-09')
+    expect(p.title).toBe('Draft motion to compel')
+    expect(p.turnIn).toBe('2026-12-11')
+    expect(p.due).toBeUndefined()
+    expect(p.assignedBy).toBe('Heidi')
+    expect(parseQuickAdd('draft MSD aim for 12/15', [], '2026-12-09').turnIn).toBe('2026-12-15')
+  })
+})

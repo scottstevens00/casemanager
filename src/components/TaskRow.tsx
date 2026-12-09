@@ -139,7 +139,7 @@ export function TaskRow({ t, showCase = true, compact }: { t: Task; showCase?: b
           {done && t.completedOn && <span>{qpo && t.sentOn ? 'sent' : 'done'} {fmtShort(t.completedOn)}</span>}
           {(done || midway) && finishedOnTime(t) === true && <span className="chip green">On time</span>}
           {(done || midway) && finishedOnTime(t) === false && <span className="chip red">Late</span>}
-          {!due && !done && !isFU && !midway && t.kind === 'task' && !compact && <span className="faint">no due date</span>}
+          {!due && !t.target && !done && !isFU && !midway && t.kind === 'task' && !compact && <span className="faint">no due date</span>}
           {due && !done && diffDays(due, todayISO()) < -30 && <span className="faint">({-diffDays(due, todayISO())} days)</span>}
         </div>
       </div>

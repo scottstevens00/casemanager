@@ -1,11 +1,11 @@
 import { Briefcase, Plus, Search } from 'lucide-react'
 import { useState } from 'react'
-import { effectiveDue, sortByDue } from '../lib/actions'
+import { effectiveDue, openTarget, sortByDue, sortDate, taskSort } from '../lib/actions'
 import { todayISO } from '../lib/dates'
 import { useStore } from '../lib/store'
 import { CASE_STATUS_LABEL, type CaseStatus } from '../lib/types'
 import { navigate, openDialog } from '../lib/ui'
-import { DueChip } from '../components/TaskRow'
+import { DueChip, TurnInChip } from '../components/TaskRow'
 import { Seg } from '../components/ui'
 
 export function Cases() {
@@ -19,8 +19,8 @@ export function Cases() {
     .filter((c) => !q || [c.name, c.caption, c.caseNo, c.claimNo, c.fileNo, c.client, c.judge].some((x) => x?.toLowerCase().includes(q.toLowerCase())))
     .map((c) => {
       const open = tasks.filter((t) => t.caseId === c.id).sort(sortByDue)
-      const next = open.find((t) => effectiveDue(t))
-      return { c, open, next, nextDate: next ? effectiveDue(next) : undefined }
+      const next = open.find((t) => sortDate(t, taskSort()))
+      return { c, open, next, nextDate: next ? sortDate(next, taskSort()) : undefined }
     })
     // Cases with something due soonest first; cases with nothing scheduled go last, by name.
     .sort((a, b) => (a.nextDate || '9999').localeCompare(b.nextDate || '9999') || a.c.name.localeCompare(b.c.name))
@@ -86,7 +86,8 @@ export function Cases() {
                     <span className="muted">Next: </span>
                     {next.title}
                   </span>
-                  <DueChip date={effectiveDue(next)} />
+                  {effectiveDue(next) && <DueChip date={effectiveDue(next)} />}
+                  {openTarget(next) && (taskSort() === 'turnin' || !effectiveDue(next)) && <TurnInChip date={openTarget(next)!} />}
                 </div>
               ) : (
                 <div className="small faint" style={{ borderTop: '1px solid var(--line-2)', paddingTop: 8 }}>

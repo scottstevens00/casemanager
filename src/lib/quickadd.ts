@@ -10,6 +10,8 @@ export interface QuickParse {
   due?: ISODate
   /** "court 12/1" — the actual court/rule due date. */
   courtDue?: ISODate
+  /** "turn in Fri", "aim for 12/15", "shoot for Mon" — your own preferred turn-in date. */
+  turnIn?: ISODate
   assignedBy?: string
   priority: Priority
   category?: string
@@ -88,6 +90,17 @@ export function parseQuickAdd(input: string, cases: Case[], today: ISODate = tod
     }
   }
 
+  // Your own turn-in date: "turn in Fri", "aim for 12/15", "shoot for Mon"
+  let turnIn: ISODate | undefined
+  const ti = s.match(/\s(?:turn(?:\s|-)?in|aim(?:\s+for)?|shoot\s+for)\s+(?:by\s+|on\s+)?(?:next\s+)?(\S+)\s/i)
+  if (ti) {
+    const d = parseDateWord(ti[1], today)
+    if (d) {
+      turnIn = d
+      s = s.replace(ti[0], ' ')
+    }
+  }
+
   // Due date: "by Fri", "due 11/20", "on Monday", "in 3 days", "next week", or a trailing date word
   let due: ISODate | undefined
   const inN = s.match(/\s(?:due\s+|by\s+)?in\s+(\d+)\s+(day|days|week|weeks)\s/i)
@@ -147,7 +160,7 @@ export function parseQuickAdd(input: string, cases: Case[], today: ISODate = tod
   }
 
   const category = guessCategory(title)
-  return { title, caseId, due, courtDue, assignedBy, priority, category, followUp, waitingOn }
+  return { title, caseId, due, courtDue, turnIn, assignedBy, priority, category, followUp, waitingOn }
 }
 
 export function guessCategory(t: string): string | undefined {

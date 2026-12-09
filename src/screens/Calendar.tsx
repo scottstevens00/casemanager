@@ -1,6 +1,6 @@
 import { CalendarPlus, ChevronLeft, ChevronRight, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { effectiveDue } from '../lib/actions'
+import { effectiveDue, openTarget } from '../lib/actions'
 import { addDays, courtHolidays, fmtShort, fmtTime, holidayName, MONTH_NAMES, todayISO, weekday, type ISODate } from '../lib/dates'
 import { buildIcs, eventToIcs, taskToIcs, type IcsItem } from '../lib/ics'
 import { saveFile } from '../lib/platform'
@@ -22,7 +22,7 @@ export function Calendar() {
 
   const itemsOn = (d: ISODate) => ({
     events: events.filter((e) => e.date === d).sort((a, b) => (a.time || '').localeCompare(b.time || '')),
-    tasks: tasks.filter((t) => effectiveDue(t) === d || t.due === d || t.givenDue === d || (t.kind === 'summary' && t.target === d)),
+    tasks: tasks.filter((t) => effectiveDue(t) === d || t.due === d || t.givenDue === d || (t.kind === 'summary' && t.target === d) || (t.kind !== 'summary' && t.kind !== 'followup' && openTarget(t) === d)),
   })
 
   const exportUpcoming = async () => {
@@ -88,7 +88,7 @@ export function Calendar() {
                     {it.tasks.map((t) => (
                       <div key={t.id} className="agenda-item" onClick={() => openDialog({ type: 'task', id: t.id })}>
                         <span className="time-col">
-                          {t.kind === 'followup' && t.nextFollowUp === d ? 'Nudge' : t.kind === 'summary' && t.target === d ? 'Goal' : t.givenDue === d ? (t.assignedBy ? `To ${t.assignedBy.split(' ')[0]}` : 'Given') : t.givenDue ? 'Court' : 'Due'}
+                          {t.kind === 'followup' && t.nextFollowUp === d ? 'Nudge' : t.kind === 'summary' && t.target === d ? 'Goal' : t.kind !== 'followup' && openTarget(t) === d && t.due !== d && t.givenDue !== d ? 'Turn in' : t.givenDue === d ? (t.assignedBy ? `To ${t.assignedBy.split(' ')[0]}` : 'Given') : t.givenDue ? 'Court' : 'Due'}
                         </span>
                         <div>
                           <span className="t">{t.title}</span>{' '}
