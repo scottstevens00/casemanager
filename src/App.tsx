@@ -2,6 +2,7 @@ import {
   Bell,
   Briefcase,
   Calculator as CalcIcon,
+  ClipboardCheck,
   CalendarDays,
   Clock,
   FileSpreadsheet,
@@ -22,10 +23,11 @@ import { addBusinessDays, todayISO } from './lib/dates'
 import { onReminders } from './lib/notify'
 import { isNative } from './lib/platform'
 import { useStore } from './lib/store'
-import { elapsedMs, fmtElapsed, pauseTimer, resumeTimer, stopTimer, useTimer } from './lib/timer'
+import { elapsedMs, fmtElapsed, pauseTimer, resumeTimer, stopTimer, useTimers } from './lib/timer'
 import { dismissToast, navigate, openDialog, toast, useUI } from './lib/ui'
 import { dayRules } from './lib/actions'
-import { AddMenu, CaseEditor, ConfirmDialog, EventEditor, TimeEditor, WorkflowDialog } from './components/Dialogs'
+import { AddMenu, CaseEditor, ConfirmDialog, EventEditor, WorkflowDialog } from './components/Dialogs'
+import { TimeEditor } from './components/TimeEditor'
 import { QuickAdd } from './components/QuickAdd'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ScannerDialog } from './components/Scanner'
@@ -39,6 +41,7 @@ import { Settings } from './screens/Settings'
 import { Sync } from './screens/Sync'
 import { Tasks } from './screens/Tasks'
 import { Time } from './screens/Time'
+import { PreBill } from './screens/PreBill'
 import { Today } from './screens/Today'
 
 export function App() {
@@ -50,7 +53,9 @@ export function App() {
   useEffect(
     () =>
       onReminders((rs) => {
-        if (rs.length === 1) toast(rs[0].title, 'ok', rs[0].taskId ? { label: 'Open', run: () => openDialog({ type: 'task', id: rs[0].taskId }) } : undefined)
+        const r = rs[0]
+        if (rs.length === 1)
+          toast(r.title, 'ok', r.taskId ? { label: 'Open', run: () => openDialog({ type: 'task', id: r.taskId }) } : r.url ? { label: 'Open', run: () => (location.hash = r.url!) } : undefined)
         else toast(`${rs.length} reminders — see Today`, 'ok', { label: 'Today', run: () => navigate('today') })
       }),
     [],
@@ -91,6 +96,9 @@ export function App() {
   const overdue = open.filter((t) => t.kind !== 'followup' && (effectiveDue(t) || '9999') < today).length
   const dueToday = open.filter((t) => effectiveDue(t) === today).length
   const fuDue = open.filter((t) => t.kind === 'followup' && (effectiveDue(t) || '9999') <= today).length
+  const timeList = s.list('time')
+  const drafts = timeList.filter((e) => e.draft).length
+  const toReview = timeList.filter((e) => !e.draft && !e.reviewedOn && !e.exportedOn).length
 
   const route = ui.route
   let page: ReactNode
@@ -112,6 +120,9 @@ export function App() {
       break
     case 'time':
       page = <Time />
+      break
+    case 'prebill':
+      page = <PreBill />
       break
     case 'calculator':
       page = <Calculator />
@@ -167,7 +178,8 @@ export function App() {
         {nav('calendar', <CalendarDays size={17} />, 'Calendar')}
         <div className="nav-section">Tools</div>
         {nav('calculator', <CalcIcon size={17} />, 'Deadline calculator')}
-        {nav('time', <Clock size={17} />, 'Time')}
+        {nav('time', <Clock size={17} />, 'Time', drafts)}
+        {nav('prebill', <ClipboardCheck size={17} />, 'Pre-bill review', toReview)}
         {nav('reports', <FileSpreadsheet size={17} />, 'Reports')}
         {nav('sync', <QrCode size={17} />, 'Sync with phone')}
         {nav('settings', <SettingsIcon size={17} />, 'Settings')}
@@ -275,8 +287,10 @@ function DialogHost({ d }: { d: ReturnType<typeof useUI>['dialogs'][number] }) {
 }
 
 function TimerWidget() {
-  const t = useTimer()
+  const timers = useTimers()
   const s = useStore()
+  // Show the running timer, or the one you paused most recently.
+  const t = timers.find((x) => !x.paused) || timers[timers.length - 1]
   if (!t)
     return (
       <button className="nav-item" onClick={() => navigate('time')}>
@@ -284,20 +298,21 @@ function TimerWidget() {
         <span>Start a timer</span>
       </button>
     )
+  const others = timers.length - 1
   return (
     <div className="timer">
       <div className="row">
         <span className="clock grow">{fmtElapsed(elapsedMs(t))}</span>
         {t.paused ? (
-          <button className="icon-btn" style={{ color: '#fff' }} onClick={resumeTimer} title="Resume">
+          <button className="icon-btn" style={{ color: '#fff' }} onClick={() => resumeTimer(t.id)} title="Resume">
             <Play size={15} />
           </button>
         ) : (
-          <button className="icon-btn" style={{ color: '#fff' }} onClick={pauseTimer} title="Pause">
+          <button className="icon-btn" style={{ color: '#fff' }} onClick={() => pauseTimer(t.id)} title="Pause">
             <Pause size={15} />
           </button>
         )}
-        <button className="icon-btn" style={{ color: '#fff' }} onClick={stopTimer} title="Stop and log">
+        <button className="icon-btn" style={{ color: '#fff' }} onClick={() => stopTimer(t.id)} title="Stop and log">
           <Square size={14} />
         </button>
       </div>
@@ -305,6 +320,11 @@ function TimerWidget() {
         {s.find('cases', t.caseId)?.name || 'General'}
         {t.narrative ? ` · ${t.narrative}` : ''}
       </div>
+      {others > 0 && (
+        <button className="timer-more" onClick={() => navigate('time')}>
+          {t.paused ? `${timers.length} timers paused` : `+ ${others} paused`}
+        </button>
+      )}
     </div>
   )
 }

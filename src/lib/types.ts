@@ -40,6 +40,8 @@ export interface Case extends Base {
   judge?: string
   partner?: string
   plaintiffCounsel?: string
+  /** Client/matter ID in Tabs3, for the billing spreadsheet. Falls back to the file number. */
+  billingId?: string
   /** Set when you log "Answer filed"; used to recalculate disclosure deadlines. */
   answeredOn?: ISODate
   notes?: string
@@ -121,6 +123,41 @@ export interface TimeEntry extends Base {
   taskCode?: string
   activityCode?: string
   narrative: string
+  /** Drafted automatically when you finished something; it needs hours before it counts or exports. */
+  draft?: boolean
+  /** Which narrative template it came from (e.g. 'answer', 'qpo_send'). */
+  tplKey?: string
+  /** Pre-bill review: the day you checked it. Cleared if the entry changes afterward. */
+  reviewedOn?: ISODate
+  /** When it went into a Tabs3 spreadsheet, and which export it was part of. */
+  exportedOn?: ISODate
+  exportBatch?: string
+  /** Billing warnings you looked at and decided were fine (warning ids). */
+  okFlags?: string[]
+}
+
+/** A carrier's cap on hours for a kind of work (from its billing guidelines). */
+export interface HourLimit {
+  id: string
+  /** Carrier as typed on the case ("Travelers"); blank = every carrier. */
+  carrier: string
+  /** What it covers, in your words ("Answer / simple pleading"). */
+  label: string
+  /** Entries with this UTBMS task code count toward it. */
+  taskCode?: string
+  activityCode?: string
+  /** Entries whose narrative has any of these words count toward it. */
+  words?: string[]
+  maxHours: number
+  /** 'entry' caps a single entry; 'task' adds up every entry tied to the same task. */
+  per: 'entry' | 'task'
+}
+
+/** Your version of a narrative template: wording plus UTBMS codes. */
+export interface NarrativeTemplate {
+  narrative: string
+  taskCode?: string
+  activityCode?: string
 }
 
 export interface DB {
@@ -168,6 +205,20 @@ export interface Settings {
   usualTasks?: Record<string, string[]>
   /** Task list order: turn-in dates first (default) or deadlines. */
   taskSort?: TaskSort
+  // ---------- billing ----------
+  /** Your Tabs3 timekeeper number, for the billing spreadsheet. */
+  timekeeperId?: string
+  /** Tabs3 transaction code for fees (firm-specific; optional). */
+  tabs3TransactionCode?: string
+  /** Draft a time entry when you finish a task, send the QPO or send a follow-up. */
+  autoDraftTime?: boolean
+  /** End-of-day time nudge, 'HH:MM' on business days ('' = off). */
+  endOfDayTime?: string
+  /** Words carriers reject in narratives. Undefined = the built-in list. */
+  restrictedWords?: string[]
+  hourLimits?: HourLimit[]
+  /** Your edits to the narrative templates, by template key. */
+  templates?: Record<string, NarrativeTemplate>
 }
 
 export const DEFAULT_CATEGORIES = [
@@ -199,6 +250,12 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
   weekStartsMonday: true,
   taskSort: 'turnin',
+  timekeeperId: '',
+  tabs3TransactionCode: '',
+  autoDraftTime: true,
+  endOfDayTime: '16:45',
+  hourLimits: [],
+  templates: {},
 }
 
 export const EVENT_KIND_LABEL: Record<EventKind, string> = {

@@ -56,7 +56,7 @@ export function checkReminders() {
   // After a long gap (app closed), only look back 3 days.
   const from = Math.max(meta.lastReminderCheck, now - 3 * 86_400_000)
   const due = computeReminders(
-    { tasks: store.list('tasks'), events: store.list('events'), cases: store.list('cases') },
+    { tasks: store.list('tasks'), events: store.list('events'), cases: store.list('cases'), time: store.list('time') },
     store.settings,
     from - 1,
     now,
@@ -72,7 +72,7 @@ export function checkReminders() {
   if (due.length > 3) {
     void show(`Case Manager: ${due.length} reminders`, due.slice(0, 4).map((r) => r.title).join('\n'), 'cm-batch', '#/today')
   } else {
-    for (const r of due) void show(r.title, r.body, r.key, r.taskId ? `#/task/${r.taskId}` : '#/today')
+    for (const r of due) void show(r.title, r.body, r.key, r.taskId ? `#/task/${r.taskId}` : r.url || '#/today')
   }
 }
 
@@ -111,7 +111,7 @@ export async function scheduleNative() {
   if (!store.settings.notifications) return
   const now = Date.now()
   const upcoming = computeReminders(
-    { tasks: store.list('tasks'), events: store.list('events'), cases: store.list('cases') },
+    { tasks: store.list('tasks'), events: store.list('events'), cases: store.list('cases'), time: store.list('time') },
     store.settings,
     now + 5_000,
     now + 60 * 86_400_000,
@@ -123,7 +123,7 @@ export async function scheduleNative() {
       title: r.title,
       body: r.body || ' ',
       schedule: { at: new Date(r.at), allowWhileIdle: true },
-      extra: { url: r.taskId ? `#/task/${r.taskId}` : '#/today' },
+      extra: { url: r.taskId ? `#/task/${r.taskId}` : r.url || '#/today' },
       smallIcon: 'ic_stat_cm',
     })),
   })

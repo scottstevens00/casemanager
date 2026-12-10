@@ -39,7 +39,7 @@ export function CaseDetail({ id }: { id: string }) {
     ...deadlines.map((t) => ({ date: t.due!, kind: 'task' as const, t })),
   ].sort((a, b) => a.date.localeCompare(b.date))
   const time = s.list('time').filter((t) => t.caseId === id).sort((a, b) => b.date.localeCompare(a.date))
-  const hours = time.reduce((x, t) => x + t.hours, 0)
+  const hours = time.filter((t) => !t.draft).reduce((x, t) => x + t.hours, 0)
 
   const exportAll = async () => {
     const items = [
@@ -223,7 +223,7 @@ export function CaseDetail({ id }: { id: string }) {
                 {time.map((t) => (
                   <tr key={t.id} className="click" onClick={() => openDialog({ type: 'time', id: t.id })}>
                     <td className="nowrap">{fmtShort(t.date)}</td>
-                    <td>{t.hours.toFixed(1)}</td>
+                    <td>{t.draft ? <span className="chip blue">Draft</span> : t.hours.toFixed(1)}</td>
                     <td className="nowrap small" title={`${codeLabel(t.taskCode)} / ${codeLabel(t.activityCode)}`}>
                       {[t.taskCode, t.activityCode].filter(Boolean).join(' · ')}
                     </td>
@@ -277,6 +277,8 @@ export function CaseDetail({ id }: { id: string }) {
               <dd>{c.claimNo || '—'}</dd>
               <dt>File no.</dt>
               <dd>{c.fileNo || '—'}</dd>
+              <dt>Tabs3 client ID</dt>
+              <dd>{c.billingId || (c.fileNo ? <span className="muted">same as file no.</span> : '—')}</dd>
               <dt>Added</dt>
               <dd>{fmtLong(new Date(c.createdAt).toISOString().slice(0, 10))}</dd>
               <dt>Notes</dt>

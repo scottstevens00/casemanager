@@ -1,27 +1,33 @@
-import { ChevronLeft, ChevronRight, Download, Pause, Play, Plus, Square, X } from 'lucide-react'
-import { useState } from 'react'
+import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, X } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { dropDraft, fillDraft } from '../lib/autodraft'
+import { firmPeople, flagsFor } from '../lib/billingctx'
 import { addDays, fmtMDY, fmtShort, startOfWeek, todayISO } from '../lib/dates'
 import { saveFile } from '../lib/platform'
 import { timeXlsx } from '../lib/reports'
 import { useStore } from '../lib/store'
-import { cancelTimer, elapsedMs, fmtElapsed, pauseTimer, resumeTimer, startTimer, stopTimer, useTimer } from '../lib/timer'
-import { openDialog, toast } from '../lib/ui'
-import { codeLabel } from '../lib/utbms'
+import { cancelTimer, elapsedMs, fmtElapsed, pauseTimer, resumeTimer, startTimer, stopTimer, updateTimer, useTimers } from '../lib/timer'
+import type { TimeEntry } from '../lib/types'
+import { navigate, openDialog, toast } from '../lib/ui'
+import { codeLabel, roundTenth } from '../lib/utbms'
 import { Field } from '../components/ui'
 
 export function Time() {
   const s = useStore()
-  const timer = useTimer()
+  const timers = useTimers()
   const [week, setWeek] = useState(startOfWeek(todayISO()))
   const [caseId, setCaseId] = useState('')
   const [narr, setNarr] = useState('')
   const end = addDays(week, 6)
-  const entries = s
-    .list('time')
-    .filter((t) => t.date >= week && t.date <= end)
+  const all = s.list('time')
+  const people = useMemo(() => firmPeople(), [s.version])
+  const entries = all
+    .filter((t) => !t.draft && t.date >= week && t.date <= end)
     .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
+  const draftList = all.filter((t) => t.draft).sort((a, b) => a.date.localeCompare(b.date) || a.createdAt - b.createdAt)
   const total = entries.reduce((x, e) => x + e.hours, 0)
   const byDay = Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => ({ d, h: entries.filter((e) => e.date === d).reduce((x, e) => x + e.hours, 0) }))
+  const activeCases = s.list('cases').filter((c) => c.status !== 'closed')
 
   return (
     <div className="page">
@@ -30,6 +36,9 @@ export function Time() {
           <h1>Time</h1>
           <div className="sub">Tenths of an hour, rounded up, with UTBMS task and activity codes.</div>
         </div>
+        <button className="btn" onClick={() => navigate('prebill')}>
+          <ClipboardCheck size={14} /> Pre-bill review
+        </button>
         <button className="btn" onClick={async () => {
           await saveFile(`Time ${week} to ${end}.xlsx`, timeXlsx(s.list('time'), s.list('cases'), week, end), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
           toast('Spreadsheet downloaded')
@@ -41,48 +50,70 @@ export function Time() {
         </button>
       </div>
 
-      <div className="card card-body" style={{ marginBottom: 16 }}>
-        {timer ? (
-          <div className="row wrap">
-            <div className="mono" style={{ fontSize: 28, fontWeight: 700, minWidth: 150 }}>
-              {fmtElapsed(elapsedMs(timer))}
-            </div>
-            <div className="grow">
-              <div style={{ fontWeight: 600 }}>{timer.narrative || 'Timer running'}</div>
-              <div className="small muted">{s.find('cases', timer.caseId)?.name || 'No case'} · {timer.paused ? 'Paused' : 'Running'}</div>
-            </div>
-            {timer.paused ? (
-              <button className="btn" onClick={resumeTimer}>
-                <Play size={14} /> Resume
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head">
+          <h2 className="grow">Timers</h2>
+          <span className="small muted hide-mobile">One runs at a time — starting or resuming one pauses the others.</span>
+        </div>
+        <div className="list">
+          {timers.map((t) => (
+            <div key={t.id} className={`timer-row ${t.paused ? '' : 'on'}`}>
+              <div className="mono timer-clock">{fmtElapsed(elapsedMs(t))}</div>
+              <div className="grow col" style={{ gap: 4, minWidth: 0 }}>
+                <div className="row" style={{ gap: 6 }}>
+                  <select className="select sm" style={{ maxWidth: 180 }} value={t.caseId || ''} onChange={(e) => updateTimer(t.id, { caseId: e.target.value || undefined })}>
+                    <option value="">— General —</option>
+                    {activeCases.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input className="input sm grow" value={t.narrative || ''} placeholder="What you're working on" onChange={(e) => updateTimer(t.id, { narrative: e.target.value })} />
+                </div>
+                {t.taskId && <div className="tiny muted ellipsis">For task: {s.find('tasks', t.taskId)?.title}</div>}
+              </div>
+              {t.paused ? (
+                <button className="btn sm" onClick={() => resumeTimer(t.id)}>
+                  <Play size={13} /> Resume
+                </button>
+              ) : (
+                <button className="btn sm" onClick={() => pauseTimer(t.id)}>
+                  <Pause size={13} /> Pause
+                </button>
+              )}
+              <button className="btn sm primary" onClick={() => stopTimer(t.id)}>
+                <Square size={12} /> Stop &amp; log
               </button>
-            ) : (
-              <button className="btn" onClick={pauseTimer}>
-                <Pause size={14} /> Pause
+              <button className="icon-btn" title="Discard this timer" onClick={() => cancelTimer(t.id)}>
+                <X size={14} />
               </button>
-            )}
-            <button className="btn primary" onClick={stopTimer}>
-              <Square size={13} /> Stop &amp; log
-            </button>
-            <button className="btn ghost" title="Discard" onClick={cancelTimer}>
-              <X size={14} />
-            </button>
-          </div>
-        ) : (
-          <div className="row wrap" style={{ alignItems: 'flex-end' }}>
+            </div>
+          ))}
+          <div className="row wrap" style={{ alignItems: 'flex-end', padding: '12px 14px' }}>
             <Field label="Case">
               <select className="select" style={{ width: 200 }} value={caseId} onChange={(e) => setCaseId(e.target.value)}>
                 <option value="">— General —</option>
-                {s.list('cases')
-                  .filter((c) => c.status !== 'closed')
-                  .map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
+                {activeCases.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
               </select>
             </Field>
             <Field label="What are you working on?" className="grow">
-              <input className="input" value={narr} placeholder="e.g. Review medical records re: catheter insertion" onChange={(e) => setNarr(e.target.value)} />
+              <input
+                className="input"
+                value={narr}
+                placeholder="e.g. Review ER records re: timing of catheter insertion"
+                onChange={(e) => setNarr(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    startTimer({ caseId: caseId || undefined, narrative: narr })
+                    setNarr('')
+                  }
+                }}
+              />
             </Field>
             <button
               className="btn primary"
@@ -91,20 +122,33 @@ export function Time() {
                 setNarr('')
               }}
             >
-              <Play size={14} /> Start timer
+              <Play size={14} /> {timers.length ? 'Start another' : 'Start timer'}
             </button>
           </div>
-        )}
+        </div>
       </div>
+
+      {draftList.length > 0 && (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="card-head">
+            <FileClock size={15} />
+            <h2 className="grow">Drafted entries — add your hours</h2>
+            <span className="count">{draftList.length}</span>
+          </div>
+          <div className="list">
+            {draftList.map((e) => (
+              <DraftRow key={e.id} e={e} />
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-head">
           <button className="icon-btn" onClick={() => setWeek(addDays(week, -7))}>
             <ChevronLeft size={18} />
           </button>
-          <h2>
-            Week of {fmtMDY(week)}
-          </h2>
+          <h2>Week of {fmtMDY(week)}</h2>
           <button className="icon-btn" onClick={() => setWeek(addDays(week, 7))}>
             <ChevronRight size={18} />
           </button>
@@ -127,30 +171,87 @@ export function Time() {
                 <th>Hours</th>
                 <th>Codes</th>
                 <th>Narrative</th>
+                <th>Billing</th>
               </tr>
             </thead>
             <tbody>
               {!entries.length && (
                 <tr>
-                  <td colSpan={5} className="muted">
+                  <td colSpan={6} className="muted">
                     No time this week.
                   </td>
                 </tr>
               )}
-              {entries.map((t) => (
-                <tr key={t.id} className="click" onClick={() => openDialog({ type: 'time', id: t.id })}>
-                  <td className="nowrap">{fmtShort(t.date)}</td>
-                  <td>{s.find('cases', t.caseId)?.name || <span className="muted">General</span>}</td>
-                  <td>{t.hours.toFixed(1)}</td>
-                  <td className="nowrap small" title={`${codeLabel(t.taskCode)} / ${codeLabel(t.activityCode)}`}>
-                    {[t.taskCode, t.activityCode].filter(Boolean).join(' · ') || <span className="muted">—</span>}
-                  </td>
-                  <td>{t.narrative}</td>
-                </tr>
-              ))}
+              {entries.map((t) => {
+                const flags = flagsFor(t, all, people)
+                return (
+                  <tr key={t.id} className="click" onClick={() => openDialog({ type: 'time', id: t.id })}>
+                    <td className="nowrap">{fmtShort(t.date)}</td>
+                    <td>{s.find('cases', t.caseId)?.name || <span className="muted">General</span>}</td>
+                    <td>{t.hours.toFixed(1)}</td>
+                    <td className="nowrap small" title={`${codeLabel(t.taskCode)} / ${codeLabel(t.activityCode)}`}>
+                      {[t.taskCode, t.activityCode].filter(Boolean).join(' · ') || <span className="muted">—</span>}
+                    </td>
+                    <td>{t.narrative}</td>
+                    <td className="nowrap">
+                      {flags.length > 0 && (
+                        <span className="chip amber" title={flags.map((f) => `${f.label}: ${f.text}`).join('\n')}>
+                          <AlertTriangle size={11} /> {flags.length === 1 ? flags[0].label : `${flags.length} warnings`}
+                        </span>
+                      )}{' '}
+                      {t.exportedOn ? <span className="chip green">In Tabs3 file {fmtShort(t.exportedOn)}</span> : t.reviewedOn ? <span className="chip blue">Reviewed</span> : null}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** A drafted entry with an inline hours box: type the hours, press Enter. */
+export function DraftRow({ e, compact }: { e: TimeEntry; compact?: boolean }) {
+  const s = useStore()
+  const [h, setH] = useState('')
+  const c = s.find('cases', e.caseId)
+  const save = () => {
+    const n = Number(h)
+    if (!n) return toast('Type the hours first', 'warn')
+    const hours = roundTenth(n)
+    fillDraft(e.id, hours)
+    toast(`Logged ${hours.toFixed(1)} hr`)
+  }
+  return (
+    <div className="task-row" onClick={() => openDialog({ type: 'time', id: e.id })}>
+      <div className="task-main">
+        <div className="task-title">{e.narrative}</div>
+        <div className="task-meta">
+          {c && <span className="chip case">{c.name}</span>}
+          <span>{fmtShort(e.date)}</span>
+          {!compact && <span className="small muted">{[e.taskCode, e.activityCode].filter(Boolean).join(' · ')}</span>}
+        </div>
+      </div>
+      <div className="task-actions" style={{ opacity: 1 }} onClick={(x) => x.stopPropagation()}>
+        <input
+          className="input sm"
+          style={{ width: 64 }}
+          type="number"
+          step="0.1"
+          min="0.1"
+          placeholder="hrs"
+          value={h}
+          onChange={(x) => setH(x.target.value)}
+          onKeyDown={(x) => x.key === 'Enter' && save()}
+        />
+        <button className="btn sm primary" onClick={save}>
+          Log
+        </button>
+        <button className="btn sm ghost" title="Not billable — remove this draft" onClick={() => (dropDraft(e), toast('Draft removed'))}>
+          <X size={13} />
+        </button>
       </div>
     </div>
   )

@@ -1,86 +1,123 @@
-// A running stopwatch for billing time. Survives reloads.
+// Billing timers. You can keep one per matter; only one runs at a time, so starting or resuming one
+// pauses whichever was running (no double-billed minutes). Timers survive reloads.
 
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { roundTenth, suggestCodes } from './utbms'
-import { store } from './store'
+import { store, uid } from './store'
 import { openDialog } from './ui'
 import { todayISO } from './dates'
 
 export interface Timer {
+  id: string
+  /** When the current run started (ignored while paused). */
   start: number
   caseId?: string
   taskId?: string
   narrative?: string
-  /** Time banked from earlier runs (paused). */
+  /** Time banked from earlier runs. */
   bankedMs?: number
   paused?: boolean
 }
 
-let timer: Timer | undefined
+let timers: Timer[] = []
 const listeners = new Set<() => void>()
 const emit = () => listeners.forEach((l) => l())
 
 export async function loadTimer() {
-  timer = await store.kvGet<Timer>('timer')
+  const saved = await store.kvGet<Timer[]>('timers')
+  if (saved) timers = saved
+  else {
+    // Earlier versions kept a single timer under 'timer'.
+    const old = await store.kvGet<Omit<Timer, 'id'>>('timer')
+    timers = old ? [{ ...old, id: uid() }] : []
+    if (old) {
+      void store.kvSet('timers', timers)
+      void store.kvSet('timer', undefined)
+    }
+  }
   emit()
 }
 
 function persist() {
-  void store.kvSet('timer', timer)
+  timers = timers.slice()
+  void store.kvSet('timers', timers)
   emit()
 }
 
-export function startTimer(t: Omit<Timer, 'start'> = {}) {
-  timer = { ...t, start: Date.now(), bankedMs: 0 }
-  persist()
+/** Pure: pause every running timer at `now`. */
+export function pauseAll(list: Timer[], now: number): Timer[] {
+  return list.map((t) => (t.paused ? t : { ...t, paused: true, bankedMs: (t.bankedMs || 0) + (now - t.start) }))
 }
 
-export function pauseTimer() {
-  if (!timer || timer.paused) return
-  timer = { ...timer, paused: true, bankedMs: (timer.bankedMs || 0) + (Date.now() - timer.start) }
-  persist()
+/** Pure: resume one timer and pause the rest. */
+export function resumeOnly(list: Timer[], id: string, now: number): Timer[] {
+  return pauseAll(list, now).map((t) => (t.id === id ? { ...t, paused: false, start: now } : t))
 }
 
-export function resumeTimer() {
-  if (!timer || !timer.paused) return
-  timer = { ...timer, paused: false, start: Date.now() }
-  persist()
-}
-
-export function elapsedMs(t = timer) {
+export function elapsedMs(t?: Timer, now = Date.now()) {
   if (!t) return 0
-  return (t.bankedMs || 0) + (t.paused ? 0 : Date.now() - t.start)
+  return (t.bankedMs || 0) + (t.paused ? 0 : now - t.start)
 }
 
-export function stopTimer() {
-  if (!timer) return
-  const hours = roundTenth(elapsedMs() / 3_600_000)
-  const t = timer
-  timer = undefined
+export function startTimer(t: Omit<Timer, 'start' | 'id'> = {}) {
+  const now = Date.now()
+  timers = [...pauseAll(timers, now), { ...t, id: uid(), start: now, bankedMs: 0 }]
+  persist()
+}
+
+export function pauseTimer(id?: string) {
+  const now = Date.now()
+  timers = id ? timers.map((t) => (t.id === id && !t.paused ? pauseAll([t], now)[0] : t)) : pauseAll(timers, now)
+  persist()
+}
+
+export function resumeTimer(id: string) {
+  timers = resumeOnly(timers, id, Date.now())
+  persist()
+}
+
+export function updateTimer(id: string, patch: Partial<Pick<Timer, 'caseId' | 'narrative' | 'taskId'>>) {
+  timers = timers.map((t) => (t.id === id ? { ...t, ...patch } : t))
+  persist()
+}
+
+/** Stops a timer and opens Log time with its hours filled in. */
+export function stopTimer(id: string) {
+  const t = timers.find((x) => x.id === id)
+  if (!t) return
+  const hours = roundTenth(elapsedMs(t) / 3_600_000)
+  timers = timers.filter((x) => x.id !== id)
   persist()
   openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: todayISO(), ...(t.narrative ? suggestCodes(t.narrative) : {}) } })
 }
 
-export function cancelTimer() {
-  timer = undefined
+export function cancelTimer(id: string) {
+  timers = timers.filter((x) => x.id !== id)
   persist()
 }
 
-export function useTimer(): Timer | undefined {
-  const t = useSyncExternalStore(
+/** Timers tied to a task (so finishing it doesn't also draft an entry for the same work). */
+export const timersForTask = (taskId: string) => timers.filter((t) => t.taskId === taskId)
+
+export const runningTimer = () => timers.find((t) => !t.paused)
+
+/** All timers, re-rendering every second while one runs. */
+export function useTimers(): Timer[] {
+  const list = useSyncExternalStore(
     (fn) => {
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
-    () => timer,
+    () => timers,
   )
+  const running = list.some((t) => !t.paused)
   const [, tick] = useState(0)
   useEffect(() => {
-    if (!t || t.paused) return
+    if (!running) return
     const i = setInterval(() => tick((x) => x + 1), 1000)
     return () => clearInterval(i)
-  }, [t])
-  return t
+  }, [running])
+  return list
 }
 
 export function fmtElapsed(ms: number) {

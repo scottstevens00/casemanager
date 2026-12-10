@@ -1,14 +1,14 @@
 import { CalendarPlus, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { dayRules, saveEvent } from '../lib/actions'
+import { autoDraft } from '../lib/autodraft'
 import { fmtLong, fmtShort, todayISO } from '../lib/dates'
 import { circuitCourt, expandCourt, matchCounty, MI_COUNTIES } from '../lib/courts'
 import { buildIcs, eventToIcs } from '../lib/ics'
 import { saveFile } from '../lib/platform'
 import { store, uid, useStore } from '../lib/store'
-import { CASE_STATUS_LABEL, EVENT_KIND_LABEL, TASK_KIND_LABEL, type Case, type CaseEvent, type CaseStatus, type Contact, type EventKind, type Task, type TimeEntry } from '../lib/types'
+import { CASE_STATUS_LABEL, EVENT_KIND_LABEL, TASK_KIND_LABEL, type Case, type CaseEvent, type CaseStatus, type Contact, type EventKind, type Task } from '../lib/types'
 import { closeDialog, confirmAction, navigate, openDialog, toast, type Dialog } from '../lib/ui'
-import { ACTIVITY_CODES, roundTenth, suggestCodes, TASK_CODES } from '../lib/utbms'
 import { turnIn, withTurnIn, WORKFLOWS, workflowById, type Draft } from '../lib/workflows'
 import { usesTurnIn } from '../lib/taskdates'
 import { PlaintiffIdsDialog } from './PlaintiffIds'
@@ -141,10 +141,12 @@ export function CaseEditor({ id }: { id?: string }) {
         <Field label="Firm file no.">
           <input className="input" value={c.fileNo || ''} onChange={(e) => set({ fileNo: e.target.value })} />
         </Field>
+        <Field label="Tabs3 client ID" help="For the Tabs3 time spreadsheet. Leave blank if it's the same as the file number.">
+          <input className="input" value={c.billingId || ''} placeholder={c.fileNo || 'e.g. 1234.001'} onChange={(e) => set({ billingId: e.target.value || undefined })} />
+        </Field>
         <Field label="Date our answer was filed" help="Set automatically when you log “Answer filed”.">
           <input className="input" type="date" value={c.answeredOn || ''} onChange={(e) => set({ answeredOn: e.target.value || undefined })} />
         </Field>
-        <div />
         <Field label="Plaintiff's counsel" className="span-2">
           <input className="input" value={c.plaintiffCounsel || ''} onChange={(e) => set({ plaintiffCounsel: e.target.value })} />
         </Field>
@@ -312,119 +314,6 @@ export function EventEditor({ id, draft }: { id?: string; draft?: Partial<CaseEv
   )
 }
 
-// ---------------- Time ----------------
-
-export function TimeEditor({ id, draft }: { id?: string; draft?: Partial<TimeEntry> }) {
-  const s = useStore()
-  const existing = id ? s.find('time', id) : undefined
-  const [t, setT] = useState<Partial<TimeEntry>>(() => {
-    if (existing) return { ...existing }
-    const base: Partial<TimeEntry> = { date: todayISO(), hours: 0.1, ...draft }
-    if (base.narrative && !base.taskCode) Object.assign(base, suggestCodes(base.narrative))
-    return base
-  })
-  const [hoursText, setHoursText] = useState(String(t.hours ?? 0.1))
-  const set = (p: Partial<TimeEntry>) => setT((x) => ({ ...x, ...p }))
-  const save = () => {
-    const h = roundTenth(Number(hoursText) || 0)
-    if (!t.narrative?.trim()) return toast('Add a narrative', 'warn')
-    s.save('time', { ...t, hours: h, narrative: t.narrative.trim() } as TimeEntry)
-    closeDialog()
-    toast(`Logged ${h.toFixed(1)} hr`)
-  }
-  return (
-    <Modal
-      title={existing ? 'Edit time entry' : 'Log time'}
-      footer={
-        <>
-          {existing && (
-            <button
-              className="btn danger"
-              onClick={() =>
-                confirmAction('Delete this time entry?', () => {
-                  s.remove('time', id!)
-                  closeDialog()
-                }, { danger: true, confirmLabel: 'Delete' })
-              }
-            >
-              <Trash2 size={14} />
-            </button>
-          )}
-          <div className="spacer" />
-          <button className="btn" onClick={closeDialog}>
-            Cancel
-          </button>
-          <button className="btn primary" onClick={save}>
-            Save
-          </button>
-        </>
-      }
-    >
-      <div className="form-grid">
-        <Field label="Case">
-          <select className="select" value={t.caseId || ''} onChange={(e) => set({ caseId: e.target.value || undefined })}>
-            <option value="">— General —</option>
-            {s.list('cases').map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <div className="row">
-          <Field label="Date" className="grow">
-            <input className="input" type="date" value={t.date || ''} onChange={(e) => set({ date: e.target.value })} />
-          </Field>
-          <Field label="Hours">
-            <input
-              className="input"
-              style={{ width: 90 }}
-              type="number"
-              step="0.1"
-              min="0.1"
-              value={hoursText}
-              onChange={(e) => setHoursText(e.target.value)}
-              onBlur={() => setHoursText(roundTenth(Number(hoursText) || 0).toFixed(1))}
-            />
-          </Field>
-        </div>
-        <Field label="Narrative" className="span-2" help="Codes are suggested from what you type — change them if needed.">
-          <textarea
-            className="textarea"
-            autoFocus={!existing}
-            value={t.narrative || ''}
-            onChange={(e) => {
-              const narrative = e.target.value
-              const sug = suggestCodes(narrative)
-              set({ narrative, taskCode: t.taskCode && existing ? t.taskCode : sug.taskCode || t.taskCode, activityCode: t.activityCode && existing ? t.activityCode : sug.activityCode || t.activityCode })
-            }}
-          />
-        </Field>
-        <Field label="UTBMS task code">
-          <select className="select" value={t.taskCode || ''} onChange={(e) => set({ taskCode: e.target.value || undefined })}>
-            <option value="">—</option>
-            {TASK_CODES.map((c) => (
-              <option key={c.code} value={c.code} disabled={c.phase}>
-                {c.phase ? `— ${c.code} ${c.label} —` : `${c.code} ${c.label}`}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Activity code">
-          <select className="select" value={t.activityCode || ''} onChange={(e) => set({ activityCode: e.target.value || undefined })}>
-            <option value="">—</option>
-            {ACTIVITY_CODES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.code} {c.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-    </Modal>
-  )
-}
-
 // ---------------- Workflow ----------------
 
 export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: string; workflowId?: string }) {
@@ -488,7 +377,8 @@ export function WorkflowDialog({ caseId: initialCase, workflowId }: { caseId?: s
       n++
     }
     for (const d of drafts.filter((d) => d.include && d.type === 'complete' && d.updateId)) {
-      s.save('tasks', { id: d.updateId!, status: 'done', completedAt: Date.now(), completedOn: todayISO() })
+      const done = s.save('tasks', { id: d.updateId!, status: 'done', completedAt: Date.now(), completedOn: todayISO() })
+      autoDraft(done, 'done')
       n++
     }
     for (const d of drafts.filter((d) => d.include && d.type === 'task' && d.updateId)) {

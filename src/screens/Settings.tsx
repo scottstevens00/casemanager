@@ -8,6 +8,7 @@ import { aiStatus, prepareAi, type AiStatus } from '../lib/scanner/ai'
 import { store, useStore } from '../lib/store'
 import { confirmAction, toast } from '../lib/ui'
 import { Check, Field } from '../components/ui'
+import { BillingSettings } from './BillingSettings'
 
 declare const __BUILD_TIME__: string
 
@@ -132,6 +133,8 @@ export function Settings() {
             </div>
           </div>
         </div>
+
+        <BillingSettings />
 
         <div className="card card-body">
           <div className="row" style={{ marginBottom: 12 }}>

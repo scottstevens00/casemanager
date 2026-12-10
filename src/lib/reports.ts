@@ -35,7 +35,7 @@ export function buildWeek(d: ISODate, data: { tasks: Task[]; events: CaseEvent[]
   const open = live.filter((t) => t.status !== 'done' && t.kind !== 'followup').sort(sortDue)
   const waiting = live.filter((t) => t.status !== 'done' && t.kind === 'followup').sort(sortDue)
   const events = data.events.filter((e) => !e.deleted && inWeek(e.date)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
-  const entries = data.time.filter((t) => !t.deleted && inWeek(t.date))
+  const entries = data.time.filter((t) => !t.deleted && !t.draft && inWeek(t.date))
   const map = new Map<string, number>()
   for (const e of entries) map.set(e.caseId || '', (map.get(e.caseId || '') || 0) + e.hours)
   const timeByCase = [...map.entries()].map(([caseId, hours]) => ({ caseId: caseId || undefined, hours: Math.round(hours * 10) / 10 }))
@@ -159,7 +159,7 @@ export function timeXlsx(entries: TimeEntry[], cases: Case[], from: ISODate, to:
     [],
     ['Date', 'Matter', 'File No.', 'Claim No.', 'Task', 'Activity', 'Hours', 'Narrative'].map((v) => ({ v, s: 'header' as const })),
   ]
-  const sorted = entries.filter((e) => !e.deleted && e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date))
+  const sorted = entries.filter((e) => !e.deleted && !e.draft && e.date >= from && e.date <= to).sort((a, b) => a.date.localeCompare(b.date))
   let total = 0
   for (const e of sorted) {
     const c = e.caseId ? cmap.get(e.caseId) : undefined
