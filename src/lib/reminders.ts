@@ -1,7 +1,8 @@
 // Works out when to remind you about each task, follow-up and event.
 
-import { addDays, fmtLong, fmtTime, type ISODate } from './dates'
-import type { Case, CaseEvent, Settings, Task } from './types'
+import { addDays, fmtLong, fmtTime, isWorkingDay, todayISO, type ISODate } from './dates'
+import { daySummary, nudgeText } from './eod'
+import type { Case, CaseEvent, Settings, Task, TimeEntry } from './types'
 
 export interface Reminder {
   key: string
@@ -11,6 +12,8 @@ export interface Reminder {
   taskId?: string
   eventId?: string
   caseId?: string
+  /** Where clicking it goes, when it isn't a task (e.g. '#/time'). */
+  url?: string
 }
 
 export function localTime(date: ISODate, time: string): number {
@@ -25,10 +28,11 @@ function caseLabel(cases: Map<string, Case>, id?: string) {
 }
 
 export function computeReminders(
-  data: { tasks: Task[]; events: CaseEvent[]; cases: Case[] },
+  data: { tasks: Task[]; events: CaseEvent[]; cases: Case[]; time?: TimeEntry[] },
   settings: Settings,
   from: number,
   to: number,
+  now: number = Date.now(),
 ): Reminder[] {
   const out: Reminder[] = []
   const cases = new Map(data.cases.map((c) => [c.id, c]))
@@ -133,6 +137,20 @@ export function computeReminders(
       })
     } else {
       push({ key: `e:${e.id}:${e.date}:day`, at: localTime(e.date, morning), title: `Today: ${cl}${e.title}`, body: e.location || '', eventId: e.id, caseId: e.caseId })
+    }
+  }
+  // End-of-day time nudge on business days. Today's says what's missing; later days (scheduled ahead on the phone) say it generally.
+  if (settings.endOfDayTime && data.time) {
+    const today = todayISO(new Date(now))
+    const last = todayISO(new Date(to))
+    for (let d = todayISO(new Date(from)); d <= last; d = addDays(d, 1)) {
+      // A missed nudge from an earlier day isn't worth a pop-up the next morning.
+      if (d < today || !isWorkingDay(d, { extraClosed: settings.extraClosed })) continue
+      const text =
+        d === today
+          ? nudgeText(daySummary(d, { tasks: data.tasks, events: data.events, time: data.time }))
+          : { title: 'End of day: log your time', body: 'Add hours to drafted entries and anything you finished today.' }
+      push({ key: `eod:${d}`, at: localTime(d, settings.endOfDayTime), title: text.title, body: text.body, url: '#/time' })
     }
   }
   return out.sort((a, b) => a.at - b.at)

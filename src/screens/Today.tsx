@@ -1,4 +1,4 @@
-import { CalendarDays, Repeat, ScanLine, Sparkles } from 'lucide-react'
+import { CalendarDays, Clock, Repeat, ScanLine, Sparkles } from 'lucide-react'
 import { effectiveDue, openTarget, sortByDue } from '../lib/actions'
 import { inSignOff } from '../lib/sendout'
 import { addDays, diffDays, fmtLong, fmtShort, fmtTime, todayISO } from '../lib/dates'
@@ -7,6 +7,10 @@ import { EVENT_KIND_LABEL, type Task } from '../lib/types'
 import { navigate, openDialog } from '../lib/ui'
 import { TaskRow } from '../components/TaskRow'
 import { Empty } from '../components/ui'
+import { daySummary } from '../lib/eod'
+import { draftNarrative, fillTemplate, templateByKey } from '../lib/templates'
+import { isQpo } from '../lib/sendout'
+import { DraftRow } from './Time'
 
 export function Today() {
   const s = useStore()
@@ -95,6 +99,7 @@ export function Today() {
           <Section title="Coming up this week" items={thisWeek} empty="Nothing else due in the next 7 days." />
         </div>
         <div className="stack">
+          <TimeToLog />
           <div className="card">
             <div className="card-head">
               <CalendarDays size={15} />
@@ -131,6 +136,69 @@ export function Today() {
           {summaries.length > 0 && <Section title="Summary reports" items={summaries} />}
           {noDate.length > 0 && <Section title="No due date" items={noDate.slice(0, 8)} more={noDate.length > 8 ? () => navigate('tasks') : undefined} moreLabel={`All ${noDate.length}`} />}
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** What you did today that still needs time on it. Hidden when there's nothing. */
+function TimeToLog() {
+  const s = useStore()
+  const today = todayISO()
+  const sum = daySummary(today, { tasks: s.list('tasks'), events: s.list('events'), time: s.list('time') })
+  if (!sum.drafts.length && !sum.doneNoTime.length && !sum.eventsNoTime.length) return null
+  const tpls = s.settings.templates
+  const logTask = (t: Task) => {
+    const d = draftNarrative(t, isQpo(t) ? (t.status === 'done' ? 'qpo_sent' : 'qpo_finished') : 'done', tpls)
+    openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.id, narrative: d?.narrative || t.title, taskCode: d?.taskCode, activityCode: d?.activityCode, tplKey: d?.tplKey } })
+  }
+  return (
+    <div className="card">
+      <div className="card-head">
+        <Clock size={15} />
+        <h2 className="grow">Time to log</h2>
+        <span className="small muted">{sum.hours.toFixed(1)} hrs today</span>
+        <button className="btn sm ghost" onClick={() => navigate('time')}>
+          Time
+        </button>
+      </div>
+      <div className="list">
+        {sum.drafts.slice(0, 6).map((e) => (
+          <DraftRow key={e.id} e={e} compact />
+        ))}
+        {sum.doneNoTime.map((t) => (
+          <div key={t.id} className="task-row" onClick={() => logTask(t)}>
+            <div className="task-main">
+              <div className="task-title">{t.title}</div>
+              <div className="task-meta">
+                {s.find('cases', t.caseId) && <span className="chip case">{s.find('cases', t.caseId)!.name}</span>}
+                <span>finished today · no time logged</span>
+              </div>
+            </div>
+            <button className="btn sm">Log time</button>
+          </div>
+        ))}
+        {sum.eventsNoTime.map((ev) => {
+          const name = ev.title.replace(/^(deposition of|hearing:)\s*/i, '')
+          const tpl = templateByKey(ev.kind === 'deposition' ? 'depo_attend' : 'hearing_attend', tpls)
+          return (
+            <div
+              key={ev.id}
+              className="task-row"
+              onClick={() => openDialog({ type: 'time', draft: { caseId: ev.caseId, narrative: tpl ? fillTemplate(tpl.narrative, { name }) : `Attend ${ev.title}.`, taskCode: tpl?.taskCode, activityCode: tpl?.activityCode, tplKey: tpl?.key } })}
+            >
+              <div className="task-main">
+                <div className="task-title">{ev.title}</div>
+                <div className="task-meta">
+                  {s.find('cases', ev.caseId) && <span className="chip case">{s.find('cases', ev.caseId)!.name}</span>}
+                  <span className="chip green">{EVENT_KIND_LABEL[ev.kind]}</span>
+                  <span>today · no attendance time</span>
+                </div>
+              </div>
+              <button className="btn sm">Log time</button>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

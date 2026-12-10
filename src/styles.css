@@ -1349,3 +1349,182 @@ button.chip {
     transform: rotate(360deg);
   }
 }
+
+/* ---------- billing ---------- */
+.input.sm,
+.select.sm {
+  height: 28px;
+  font-size: 12.5px;
+  padding: 0 8px;
+}
+.timer-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-2);
+}
+.timer-row.on {
+  background: color-mix(in srgb, var(--blue-soft) 70%, var(--card));
+}
+.timer-clock {
+  font-size: 20px;
+  font-weight: 700;
+  min-width: 104px;
+  color: var(--muted);
+}
+.timer-row.on .timer-clock {
+  color: var(--blue);
+}
+.timer-more {
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  padding: 0;
+  color: #aebbd0;
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.bill-flags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bill-ok {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--green);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.bill-flag {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.bill-flag > svg {
+  flex: none;
+  margin-top: 2px;
+}
+.bill-flag > div {
+  flex: 1;
+  color: var(--ink-2);
+}
+.bill-flag b {
+  color: var(--amber);
+}
+.bill-flag .btn {
+  flex: none;
+}
+.bill-flag.k-cap,
+.bill-flag.k-block,
+.bill-flag.k-duplicate {
+  background: var(--red-soft);
+}
+.bill-flag.k-cap b,
+.bill-flag.k-block b,
+.bill-flag.k-duplicate b,
+.bill-flag.k-cap > svg,
+.bill-flag.k-block > svg,
+.bill-flag.k-duplicate > svg {
+  color: var(--red);
+}
+.prebill-entry {
+  display: grid;
+  grid-template-columns: 28px 64px 44px 92px 1fr;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line-2);
+  align-items: start;
+  font-size: 13px;
+}
+.prebill-entry.reviewed {
+  background: color-mix(in srgb, var(--green-soft) 55%, var(--card));
+}
+.prebill-entry.exported {
+  opacity: 0.6;
+}
+.prebill-entry .narr {
+  cursor: pointer;
+}
+.prebill-entry .narr:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+}
+.prebill-entry .bill-flags {
+  margin-top: 6px;
+}
+.prebill-entry .bill-flag {
+  padding: 5px 8px;
+}
+.prebill-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  margin-top: 16px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.limit-row {
+  display: grid;
+  grid-template-columns: 1.1fr 1.3fr 0.9fr 0.9fr 1.2fr 64px 104px 28px;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.limit-head {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--muted);
+}
+.tpl-row {
+  display: grid;
+  grid-template-columns: 180px 1fr 120px 120px;
+  gap: 6px;
+  align-items: start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+.tpl-row .textarea {
+  min-height: 36px;
+}
+@media (max-width: 760px) {
+  .prebill-entry {
+    grid-template-columns: 28px 56px 40px 1fr;
+  }
+  .prebill-entry .codes {
+    display: none;
+  }
+  .limit-row,
+  .tpl-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .timer-row {
+    flex-wrap: wrap;
+  }
+  .timer-row > .grow {
+    order: 5;
+    flex-basis: 100%;
+  }
+  .timer-row .timer-clock {
+    flex: 1;
+  }
+  .prebill-bar {
+    position: static;
+  }
+}

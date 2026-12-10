@@ -1,6 +1,7 @@
 import { CalendarPlus, Clock, Plus, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { afterCompleted, dayRules, turnInDate } from '../lib/actions'
+import { autoDraft } from '../lib/autodraft'
 import { approverFor, firstName, isQpo } from '../lib/sendout'
 import { usesTurnIn } from '../lib/taskdates'
 import { addBusinessDays, fmtLong, fmtShort, todayISO } from '../lib/dates'
@@ -75,10 +76,16 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
     }
     const saved = store.save('tasks', data as Task)
     const fu = saved.status === 'done' && existing?.status !== 'done' ? afterCompleted(saved) : undefined
+    // Finishing something here drafts its time entry, same as the check box.
+    let drafted = false
+    if (qpo) {
+      if (saved.finishedOn && !existing?.finishedOn) drafted = !!autoDraft(saved, 'qpo_finished', saved.finishedOn) || drafted
+      if (saved.sentOn && !existing?.sentOn) drafted = !!autoDraft(saved, 'qpo_sent', saved.sentOn) || drafted
+    } else if (saved.status === 'done' && existing?.status !== 'done') drafted = !!autoDraft(saved, 'done', saved.completedOn)
     store.rememberPerson(data.assignedBy)
     if (data.waitingOn) store.rememberPerson(data.waitingOn)
     closeDialog()
-    toast(fu ? `QPO sent — first follow-up ${fmtShort(fu.nextFollowUp!)}` : existing ? 'Saved' : 'Task added')
+    toast((fu ? `QPO sent — first follow-up ${fmtShort(fu.nextFollowUp!)}` : existing ? 'Saved' : 'Task added') + (drafted ? ' · time entry drafted' : ''))
   }
 
   const del = () =>

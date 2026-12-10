@@ -7,6 +7,9 @@ import { store } from './store'
 import type { CaseEvent, Task, TaskSort } from './types'
 import { toast } from './ui'
 import { summaryDatesFor } from './workflows'
+import { autoDraft, dropDraft } from './autodraft'
+
+const drafted = ' · time entry drafted'
 
 export const dayRules = (): DayRules => ({ extraClosed: store.settings.extraClosed })
 
@@ -31,8 +34,15 @@ export function completeTask(id: string) {
   // The QPO checks off in steps: finished, then approved, then sent.
   if (isQpo(t)) return advanceSendOut(id)
   const prev = { status: t.status, completedAt: t.completedAt, completedOn: t.completedOn }
-  store.save('tasks', { id, status: 'done', completedAt: Date.now(), completedOn: todayISO() })
-  toast(t.kind === 'followup' ? 'Loop closed' : 'Done', 'ok', { label: 'Undo', run: () => store.save('tasks', { id, ...prev }) })
+  const saved = store.save('tasks', { id, status: 'done', completedAt: Date.now(), completedOn: todayISO() })
+  const draft = autoDraft(saved, 'done')
+  toast((t.kind === 'followup' ? 'Loop closed' : 'Done') + (draft ? drafted : ''), 'ok', {
+    label: 'Undo',
+    run: () => {
+      store.save('tasks', { id, ...prev })
+      dropDraft(draft)
+    },
+  })
 }
 
 const snapshot = (t: Task): Partial<Task> => ({
@@ -64,11 +74,15 @@ export function finishSendOut(id: string) {
   if (!t) return
   const prev = snapshot(t)
   const who = approver(t)
-  store.save('tasks', { id, finishedOn: todayISO(), status: 'waiting', waitingOn: who })
+  const saved = store.save('tasks', { id, finishedOn: todayISO(), status: 'waiting', waitingOn: who })
+  const draft = autoDraft(saved, 'qpo_finished')
   const name = firstName(who)
-  toast(name ? `QPO finished — click “${name} approved” when you get the OK` : 'QPO finished — click Approved when you get the OK', 'ok', {
+  toast((name ? `QPO finished — click “${name} approved” when you get the OK` : 'QPO finished — click Approved when you get the OK') + (draft ? drafted : ''), 'ok', {
     label: 'Undo',
-    run: () => store.save('tasks', { id, ...prev }),
+    run: () => {
+      store.save('tasks', { id, ...prev })
+      dropDraft(draft)
+    },
   })
 }
 
@@ -89,13 +103,15 @@ export function sendOut(id: string, on: ISODate = todayISO()) {
   const t = store.find('tasks', id)
   if (!t) return
   const prev = snapshot(t)
-  store.save('tasks', { id, finishedOn: t.finishedOn || on, sentOn: on, status: 'done', completedOn: on, completedAt: Date.now(), waitingOn: undefined })
+  const saved = store.save('tasks', { id, finishedOn: t.finishedOn || on, sentOn: on, status: 'done', completedOn: on, completedAt: Date.now(), waitingOn: undefined })
   const followUp = afterCompleted({ ...t, sentOn: on, status: 'done' })
-  toast(followUp ? `QPO sent — first follow-up ${fmtShort(followUp.nextFollowUp!)}` : 'QPO sent', 'ok', {
+  const draft = autoDraft(saved, 'qpo_sent', on)
+  toast((followUp ? `QPO sent — first follow-up ${fmtShort(followUp.nextFollowUp!)}` : 'QPO sent') + (draft ? drafted : ''), 'ok', {
     label: 'Undo',
     run: () => {
       store.save('tasks', { id, ...prev })
       if (followUp) store.remove('tasks', followUp.id)
+      dropDraft(draft)
     },
   })
 }
@@ -131,8 +147,14 @@ export function afterCompleted(t: Task): Task | undefined {
   } as Task)
 }
 
+/** Drafts that are still waiting on hours go away when the step that made them is undone. */
+function dropOpenDrafts(taskId: string, tplKey?: string) {
+  for (const e of store.list('time')) if (e.taskId === taskId && e.draft && (!tplKey || e.tplKey === tplKey)) store.remove('time', e.id)
+}
+
 export function reopenTask(id: string) {
   const t = store.find('tasks', id)
+  if (t) dropOpenDrafts(id, isQpo(t) ? 'qpo_send' : undefined)
   if (t && isQpo(t)) {
     // Back to the step before sending.
     const status = t.approvedOn ? 'in_progress' : t.finishedOn ? 'waiting' : 'open'
@@ -148,13 +170,21 @@ export function markFollowedUp(id: string, note?: string) {
   const today = todayISO()
   const every = t.followUpEvery || store.settings.followUpBusinessDays
   const next = addBusinessDays(today, every, dayRules())
-  store.save('tasks', {
+  const prev = { status: t.status, followUps: t.followUps, nextFollowUp: t.nextFollowUp }
+  const saved = store.save('tasks', {
     id,
     status: 'waiting',
     followUps: [...(t.followUps || []), { date: today, note }],
     nextFollowUp: next,
   })
-  toast(`Logged. Next nudge ${next === addDays(today, 1) ? 'tomorrow' : 'in ' + every + ' business days'}.`)
+  const draft = autoDraft(saved, 'followup_sent')
+  toast(`Logged. Next nudge ${next === addDays(today, 1) ? 'tomorrow' : 'in ' + every + ' business days'}.` + (draft ? drafted : ''), 'ok', {
+    label: 'Undo',
+    run: () => {
+      store.save('tasks', { id, ...prev })
+      dropDraft(draft)
+    },
+  })
 }
 
 export function snooze(id: string, businessDays = 1) {
@@ -252,8 +282,9 @@ export function applyIdsDate(caseId: string | undefined, idsDue: ISODate, explai
   }
   const pl = open.find((x) => x.wfKey === 'pl_ids') || open.find((x) => x.kind === 'followup' && /plaintiff'?s initial disclosures/i.test(x.title))
   if (pl && plaintiffServedOn) {
-    store.save('tasks', { id: pl.id, status: 'done', completedAt: Date.now(), completedOn: todayISO(), notes: [pl.notes, `Plaintiff served their initial disclosures ${plaintiffServedOn}.`].filter(Boolean).join('\n') })
+    const closed = store.save('tasks', { id: pl.id, status: 'done', completedAt: Date.now(), completedOn: todayISO(), notes: [pl.notes, `Plaintiff served their initial disclosures ${plaintiffServedOn}.`].filter(Boolean).join('\n') })
     changed.push(`${pl.title} (closed)`)
+    if (autoDraft(closed, 'done')) changed.push("Time entry drafted: review of plaintiff's initial disclosures")
   }
   return changed
 }
