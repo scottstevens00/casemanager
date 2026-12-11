@@ -2,6 +2,7 @@
 // Finishing a checklist task drafts a time entry from its template; you only add the hours.
 
 import type { NarrativeTemplate, Task } from './types'
+import { isQpo } from './sendout'
 import { suggestCodes } from './utbms'
 
 export interface TemplateDef extends NarrativeTemplate {
@@ -118,5 +119,16 @@ export function draftNarrative(t: Task, step: DraftStep, overrides: Record<strin
   if (t.kind === 'deadline' && /deadline/i.test(t.title)) return undefined
   if (t.kind === 'followup') return undefined
   const narrative = t.title.trim().replace(/\s*\(.*?\)\s*$/, '').replace(/([^.])$/, '$1.')
+  return { narrative, ...suggestCodes(narrative) }
+}
+
+/** Narrative and codes for a timer started on a task: the work the task's next step is about. */
+export function timerNarrative(t: Task, overrides: Record<string, NarrativeTemplate> = {}): DraftNarrative {
+  // The QPO's work changes by stage: drafting it, then sending it once it's approved.
+  const qpoStage = isQpo(t) ? (t.approvedOn ? 'qpo_sent' : 'qpo_finished') : undefined
+  const step: DraftStep = qpoStage || (t.kind === 'followup' ? 'followup_sent' : 'done')
+  const d = draftNarrative({ ...t, category: t.category === 'Admin' ? undefined : t.category }, step, overrides)
+  if (d) return d
+  const narrative = t.title.trim().replace(/([^.])$/, '$1.')
   return { narrative, ...suggestCodes(narrative) }
 }

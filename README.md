@@ -15,7 +15,7 @@ All case data stays on the device it was entered on (Chrome's storage on the PC,
 - "Log what happened" workflows: new case — my usual tasks for a supervising attorney (SOL memo, answer, IDS, discovery requests, QPO, AOMD, MILs; remembers which ones you do for each attorney), answer filed, deposition or meeting, letter sent, discovery served on us, motion hearing, case evaluation, order entered
 - Michigan deadline calculator (MCR 1.108 counting, MCR 8.110(D)(2) court holidays) with citations
 - Scheduling order scanner: reads e-filed and scanned PDFs on the device (pdf.js, offline OCR, and Chrome's on-device Gemini Nano when available)
-- Time entries in tenths with UTBMS task and activity codes, and several timers (one per matter; only one runs at a time)
+- Time entries in tenths with UTBMS task and activity codes, and several timers (one per matter; only one runs at a time). Start a timer right from any task; it fills in that task's narrative and codes when you stop and log
 - Billing checks as you type and in pre-bill review: block billing, vague or restricted wording, clerical work, internal conferences, codes that don't match the narrative, duplicates, and carrier hour limits you set in Settings
 - Narrative templates for the usual tasks; finishing a task, sending the QPO or sending a follow-up drafts the time entry so you only add hours
 - Pre-bill review by matter, then export of reviewed entries to a Tabs3 import spreadsheet (PracticeMaster Import Data Wizard), marked so nothing goes twice
