@@ -7,9 +7,7 @@ import { store } from './store'
 import type { CaseEvent, Task, TaskSort } from './types'
 import { toast } from './ui'
 import { summaryDatesFor } from './workflows'
-import { autoDraft, dropDraft } from './autodraft'
-
-const drafted = ' · time entry drafted'
+import { autoDraft, draftNote, dropDraft } from './autodraft'
 
 export const dayRules = (): DayRules => ({ extraClosed: store.settings.extraClosed })
 
@@ -36,7 +34,7 @@ export function completeTask(id: string) {
   const prev = { status: t.status, completedAt: t.completedAt, completedOn: t.completedOn }
   const saved = store.save('tasks', { id, status: 'done', completedAt: Date.now(), completedOn: todayISO() })
   const draft = autoDraft(saved, 'done')
-  toast((t.kind === 'followup' ? 'Loop closed' : 'Done') + (draft ? drafted : ''), 'ok', {
+  toast((t.kind === 'followup' ? 'Loop closed' : 'Done') + draftNote(saved, draft), 'ok', {
     label: 'Undo',
     run: () => {
       store.save('tasks', { id, ...prev })
@@ -77,7 +75,7 @@ export function finishSendOut(id: string) {
   const saved = store.save('tasks', { id, finishedOn: todayISO(), status: 'waiting', waitingOn: who })
   const draft = autoDraft(saved, 'qpo_finished')
   const name = firstName(who)
-  toast((name ? `QPO finished — click “${name} approved” when you get the OK` : 'QPO finished — click Approved when you get the OK') + (draft ? drafted : ''), 'ok', {
+  toast((name ? `QPO finished — click “${name} approved” when you get the OK` : 'QPO finished — click Approved when you get the OK') + draftNote(saved, draft), 'ok', {
     label: 'Undo',
     run: () => {
       store.save('tasks', { id, ...prev })
@@ -106,7 +104,7 @@ export function sendOut(id: string, on: ISODate = todayISO()) {
   const saved = store.save('tasks', { id, finishedOn: t.finishedOn || on, sentOn: on, status: 'done', completedOn: on, completedAt: Date.now(), waitingOn: undefined })
   const followUp = afterCompleted({ ...t, sentOn: on, status: 'done' })
   const draft = autoDraft(saved, 'qpo_sent', on)
-  toast((followUp ? `QPO sent — first follow-up ${fmtShort(followUp.nextFollowUp!)}` : 'QPO sent') + (draft ? drafted : ''), 'ok', {
+  toast((followUp ? `QPO sent — first follow-up ${fmtShort(followUp.nextFollowUp!)}` : 'QPO sent') + draftNote(saved, draft), 'ok', {
     label: 'Undo',
     run: () => {
       store.save('tasks', { id, ...prev })
@@ -178,7 +176,7 @@ export function markFollowedUp(id: string, note?: string) {
     nextFollowUp: next,
   })
   const draft = autoDraft(saved, 'followup_sent')
-  toast(`Logged. Next nudge ${next === addDays(today, 1) ? 'tomorrow' : 'in ' + every + ' business days'}.` + (draft ? drafted : ''), 'ok', {
+  toast(`Logged. Next nudge ${next === addDays(today, 1) ? 'tomorrow' : 'in ' + every + ' business days'}.` + draftNote(saved, draft), 'ok', {
     label: 'Undo',
     run: () => {
       store.save('tasks', { id, ...prev })

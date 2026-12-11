@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { carrierMatches, checkEntry, matterFlags, starterLimits } from './billing'
-import { draftNarrative, fillTemplate, templateByKey, TEMPLATES } from './templates'
+import { draftNarrative, fillTemplate, templateByKey, TEMPLATES, timerNarrative } from './templates'
 import type { HourLimit, Task, TimeEntry } from './types'
 
 const entry = (p: Partial<TimeEntry> = {}): TimeEntry =>
@@ -147,5 +147,18 @@ describe('narrative templates', () => {
     const o = { answer: { narrative: 'Draft answer.', taskCode: 'L210', activityCode: 'A103' } }
     expect(templateByKey('answer', o)?.narrative).toBe('Draft answer.')
     expect(draftNarrative(task({ wfKey: 'answer', title: 'Answer' }), 'done', o)?.narrative).toBe('Draft answer.')
+  })
+})
+
+describe('task timers', () => {
+  it('start with the narrative and codes for the work the task is about', () => {
+    expect(timerNarrative(task({ wfKey: 'answer', title: 'Answer and affirmative defenses', status: 'open' }))).toMatchObject({ tplKey: 'answer', taskCode: 'L210', activityCode: 'A103' })
+    expect(timerNarrative(task({ wfKey: 'qpo', title: 'Stipulated QPO', status: 'open' })).tplKey).toBe('qpo')
+    expect(timerNarrative(task({ wfKey: 'qpo', title: 'Stipulated QPO', status: 'waiting', finishedOn: '2026-12-09', approvedOn: '2026-12-10' })).tplKey).toBe('qpo_send')
+    expect(timerNarrative(task({ kind: 'followup', title: 'Signed medical authorizations', waitingOn: "Plaintiff's counsel", status: 'waiting' })).narrative).toBe("Correspond with plaintiff's counsel regarding signed medical authorizations.")
+  })
+  it('fall back to the task title for everything else, even admin-tagged tasks', () => {
+    expect(timerNarrative(task({ title: 'Review ER records re: catheter timing', status: 'open' }))).toMatchObject({ narrative: 'Review ER records re: catheter timing.', activityCode: 'A104' })
+    expect(timerNarrative(task({ title: 'Prepare exhibit binder for case evaluation', category: 'Admin', status: 'open' })).narrative).toBe('Prepare exhibit binder for case evaluation.')
   })
 })

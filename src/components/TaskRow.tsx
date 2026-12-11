@@ -1,10 +1,12 @@
-import { CalendarClock, Check as CheckIcon, Clock, Mail, MessageSquareReply, Repeat, Send, ThumbsUp } from 'lucide-react'
+import { CalendarClock, Check as CheckIcon, Clock, Mail, MessageSquareReply, Pause, Play, Repeat, Send, Square, ThumbsUp } from 'lucide-react'
 import { approveSendOut, completeTask, dayRules, dueState, effectiveDue, finishedOnTime, markFollowedUp, reopenTask, sendOut, snooze } from '../lib/actions'
 import { approverFor, firstName, isQpo, sendStage } from '../lib/sendout'
 import { businessDaysBetween, diffDays, fmtShort, relDay, todayISO, type ISODate } from '../lib/dates'
 import { store } from '../lib/store'
 import { TASK_KIND_LABEL, type Task } from '../lib/types'
-import { navigate, openDialog } from '../lib/ui'
+import { navigate, openDialog, toast } from '../lib/ui'
+import { elapsedMs, fmtElapsed, pauseTimer, resumeTimer, startTaskTimer, stopTimer, useTaskTimer } from '../lib/timer'
+import { timerNarrative } from '../lib/templates'
 
 export function DueChip({ date, label, done }: { date?: ISODate; label?: string; done?: boolean }) {
   if (!date) return null
@@ -189,6 +191,43 @@ export function TaskRow({ t, showCase = true, compact }: { t: Task; showCase?: b
           </button>
         </div>
       )}
+      {!done && <TaskTimer t={t} />}
+    </div>
+  )
+}
+
+/** Start a billing timer right from the task. One per task; starting it pauses any other running timer. */
+function TaskTimer({ t }: { t: Task }) {
+  const timer = useTaskTimer(t.id)
+  if (!timer)
+    return (
+      <div className="task-actions" onClick={(e) => e.stopPropagation()}>
+        <button
+          className="btn sm ghost task-timer-start"
+          title="Start a timer for this task"
+          onClick={() => {
+            const d = timerNarrative(t, store.settings.templates)
+            startTaskTimer({ taskId: t.id, caseId: t.caseId, narrative: d.narrative, taskCode: d.taskCode, activityCode: d.activityCode, tplKey: d.tplKey })
+            toast(`Timer started — ${t.title}`)
+          }}
+        >
+          <Play size={13} />
+        </button>
+      </div>
+    )
+  return (
+    <div className={`task-actions task-timer ${timer.paused ? 'paused' : 'on'}`} onClick={(e) => e.stopPropagation()}>
+      <button
+        className="btn sm"
+        title={timer.paused ? 'Resume this timer (pauses any other)' : 'Pause'}
+        onClick={() => (timer.paused ? resumeTimer(timer.id) : pauseTimer(timer.id))}
+      >
+        {timer.paused ? <Play size={13} /> : <Pause size={13} />}
+        <span className="mono">{fmtElapsed(elapsedMs(timer))}</span>
+      </button>
+      <button className="btn sm" title="Stop and log the time" onClick={() => stopTimer(timer.id)}>
+        <Square size={12} />
+      </button>
     </div>
   )
 }

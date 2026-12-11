@@ -1528,3 +1528,26 @@ button.chip {
     position: static;
   }
 }
+
+/* timer on a task row */
+.task-timer-start {
+  color: var(--faint);
+}
+.task-row:hover .task-timer-start,
+.task-timer-start:focus-visible {
+  color: var(--blue);
+}
+.task-timer.on .btn:first-child {
+  background: var(--blue-soft);
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.task-timer .mono {
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  /* Keep the running time visible on the phone even where other button labels hide. */
+  .task-actions.task-timer .btn span {
+    display: inline;
+  }
+}

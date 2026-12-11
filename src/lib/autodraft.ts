@@ -40,3 +40,10 @@ export const drafts = (): TimeEntry[] => store.list('time').filter((e) => e.draf
 export function fillDraft(id: string, hours: number, patch: Partial<TimeEntry> = {}) {
   store.save('time', { ...patch, id, hours, draft: false })
 }
+
+/** Toast wording after finishing something: drafted, or its timer is still going. */
+export function draftNote(t: Task, draft?: TimeEntry): string {
+  if (draft) return ' · time entry drafted'
+  if (timersForTask(t.id).length) return ' · it still has a timer — stop it to log the time'
+  return ''
+}

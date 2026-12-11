@@ -14,6 +14,10 @@ export interface Timer {
   caseId?: string
   taskId?: string
   narrative?: string
+  /** Codes from the task's narrative template, used when you stop and log. */
+  taskCode?: string
+  activityCode?: string
+  tplKey?: string
   /** Time banked from earlier runs. */
   bankedMs?: number
   paused?: boolean
@@ -76,7 +80,7 @@ export function resumeTimer(id: string) {
   persist()
 }
 
-export function updateTimer(id: string, patch: Partial<Pick<Timer, 'caseId' | 'narrative' | 'taskId'>>) {
+export function updateTimer(id: string, patch: Partial<Pick<Timer, 'caseId' | 'narrative' | 'taskId' | 'taskCode' | 'activityCode' | 'tplKey'>>) {
   timers = timers.map((t) => (t.id === id ? { ...t, ...patch } : t))
   persist()
 }
@@ -88,7 +92,8 @@ export function stopTimer(id: string) {
   const hours = roundTenth(elapsedMs(t) / 3_600_000)
   timers = timers.filter((x) => x.id !== id)
   persist()
-  openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: todayISO(), ...(t.narrative ? suggestCodes(t.narrative) : {}) } })
+  const codes = t.taskCode || t.activityCode ? { taskCode: t.taskCode, activityCode: t.activityCode, tplKey: t.tplKey } : t.narrative ? suggestCodes(t.narrative) : {}
+  openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: todayISO(), ...codes } })
 }
 
 export function cancelTimer(id: string) {
@@ -101,23 +106,43 @@ export const timersForTask = (taskId: string) => timers.filter((t) => t.taskId =
 
 export const runningTimer = () => timers.find((t) => !t.paused)
 
-/** All timers, re-rendering every second while one runs. */
-export function useTimers(): Timer[] {
-  const list = useSyncExternalStore(
-    (fn) => {
-      listeners.add(fn)
-      return () => listeners.delete(fn)
-    },
-    () => timers,
-  )
-  const running = list.some((t) => !t.paused)
+const subscribe = (fn: () => void) => {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+
+/** Re-renders once a second while `on` is true. */
+function useTick(on: boolean) {
   const [, tick] = useState(0)
   useEffect(() => {
-    if (!running) return
+    if (!on) return
     const i = setInterval(() => tick((x) => x + 1), 1000)
     return () => clearInterval(i)
-  }, [running])
+  }, [on])
+}
+
+/** All timers, re-rendering every second while one runs. */
+export function useTimers(): Timer[] {
+  const list = useSyncExternalStore(subscribe, () => timers)
+  useTick(list.some((t) => !t.paused))
   return list
+}
+
+/** The timer tied to one task, if any. Only ticks while that timer runs, so long task lists stay quiet. */
+export function useTaskTimer(taskId: string): Timer | undefined {
+  const list = useSyncExternalStore(subscribe, () => timers)
+  const t = list.find((x) => x.taskId === taskId)
+  useTick(!!t && !t.paused)
+  return t
+}
+
+/** Starts (or resumes) the timer for a task. One timer per task; starting it pauses whatever else was running. */
+export function startTaskTimer(t: Omit<Timer, 'start' | 'id'> & { taskId: string }) {
+  const existing = timers.find((x) => x.taskId === t.taskId)
+  if (existing) resumeTimer(existing.id)
+  else startTimer(t)
 }
 
 export function fmtElapsed(ms: number) {
