@@ -109,13 +109,16 @@ export function updateTimer(id: string, patch: Partial<Pick<Timer, 'caseId' | 'n
 export function stopTimer(id: string) {
   const t = timers.find((x) => x.id === id)
   if (!t) return
-  const hours = roundTenth(elapsedMs(t) / 3_600_000)
+  const hours = timerHours(t)
   timers = timers.filter((x) => x.id !== id)
   persist()
   const codes = t.taskCode || t.activityCode ? { taskCode: t.taskCode, activityCode: t.activityCode, tplKey: t.tplKey } : t.narrative ? suggestCodes(t.narrative) : {}
   // Logged on the day you started it, even if you stop it days later.
   openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: startedOn(t), ...codes } })
 }
+
+/** Pure: the hours on a timer right now, rounded up to the tenth. */
+export const timerHours = (t: Timer, now = Date.now()) => roundTenth(elapsedMs(t, now) / 3_600_000)
 
 export function cancelTimer(id: string) {
   timers = timers.filter((x) => x.id !== id)
@@ -124,6 +127,24 @@ export function cancelTimer(id: string) {
 
 /** Timers tied to a task (so finishing it doesn't also draft an entry for the same work). */
 export const timersForTask = (taskId: string) => timers.filter((t) => t.taskId === taskId)
+
+/**
+ * Timers that could cover a drafted entry: one on the same task first, then timers on the same case that
+ * aren't tied to some other task.
+ */
+export function timersForEntry(e: { taskId?: string; caseId?: string }, list: Timer[] = timers): Timer[] {
+  const sameTask = list.filter((t) => !!e.taskId && t.taskId === e.taskId)
+  const sameCase = list.filter((t) => !t.taskId && !!e.caseId && t.caseId === e.caseId)
+  return [...sameTask, ...sameCase]
+}
+
+export const findTimer = (id: string) => timers.find((t) => t.id === id)
+
+/** Puts a timer back (Undo), paused. */
+export function restoreTimer(t: Timer) {
+  timers = [...timers.filter((x) => x.id !== t.id), { ...pauseAll([t], Date.now())[0] }]
+  persist()
+}
 
 export const runningTimer = () => timers.find((t) => !t.paused)
 

@@ -26,3 +26,21 @@ describe('timer start date', () => {
     expect(startedOn({ id: 'old', start: at(10, 16, 5), paused: true, bankedMs: 60_000 })).toBe('2026-12-10')
   })
 })
+
+import { timerHours, timersForEntry } from './timer'
+
+describe('timers for a drafted entry', () => {
+  const howell: Timer = { id: 'h', caseId: 'howell', start: 0, bankedMs: (2 * 3600 + 34 * 60 + 28) * 1000, paused: true }
+  const peterson: Timer = { id: 'p', caseId: 'peterson', taskId: 'ids', start: 0, bankedMs: 60_000, paused: true }
+  const howellOther: Timer = { id: 'h2', caseId: 'howell', taskId: 'other-task', start: 0, bankedMs: 60_000, paused: true }
+
+  it('matches the timer on the same task, or an untied timer on the same case', () => {
+    expect(timersForEntry({ caseId: 'howell', taskId: 'witness-list' }, [howell, peterson, howellOther]).map((t) => t.id)).toEqual(['h'])
+    expect(timersForEntry({ caseId: 'peterson', taskId: 'ids' }, [howell, peterson]).map((t) => t.id)).toEqual(['p'])
+    expect(timersForEntry({ caseId: 'bruton' }, [howell, peterson])).toEqual([])
+  })
+
+  it('rounds the timer up to the tenth', () => {
+    expect(timerHours(howell)).toBe(2.6)
+  })
+})

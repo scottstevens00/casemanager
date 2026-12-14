@@ -1558,3 +1558,10 @@ button.chip {
   font-weight: 600;
   color: var(--amber);
 }
+
+/* "Add timer" on a drafted entry. */
+.draft-timer {
+  background: var(--blue-soft);
+  border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
+  color: var(--blue);
+}

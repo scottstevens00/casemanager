@@ -1,12 +1,12 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, X } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, Timer as TimerIcon, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { dropDraft, fillDraft } from '../lib/autodraft'
+import { dropDraft, fillDraft, logDraftFromTimer, undoDraftFromTimer } from '../lib/autodraft'
 import { firmPeople, flagsFor } from '../lib/billingctx'
 import { addDays, fmtMDY, fmtShort, startOfWeek, todayISO } from '../lib/dates'
 import { saveFile } from '../lib/platform'
 import { timeXlsx } from '../lib/reports'
 import { useStore } from '../lib/store'
-import { cancelTimer, elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, startTimer, stopTimer, updateTimer, useTimers } from '../lib/timer'
+import { cancelTimer, elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, startTimer, stopTimer, timerHours, timersForEntry, updateTimer, useTimers } from '../lib/timer'
 import type { TimeEntry } from '../lib/types'
 import { navigate, openDialog, toast } from '../lib/ui'
 import { codeLabel, roundTenth } from '../lib/utbms'
@@ -221,6 +221,14 @@ export function DraftRow({ e, compact }: { e: TimeEntry; compact?: boolean }) {
   const s = useStore()
   const [h, setH] = useState('')
   const c = s.find('cases', e.caseId)
+  // A timer you ran for this same work (same task, or the same case) can fill in the hours.
+  const matches = timersForEntry(e, useTimers()).slice(0, 2)
+  const useTimer = (timerId: string) => {
+    const r = logDraftFromTimer(e.id, timerId, Number(h) || 0)
+    if (!r) return
+    setH('')
+    toast(`Logged ${r.hours.toFixed(1)} hr from the timer`, 'ok', { label: 'Undo', run: () => undoDraftFromTimer(e.id, r.timer) })
+  }
   const save = () => {
     const n = Number(h)
     if (!n) return toast('Type the hours first', 'warn')
@@ -239,6 +247,18 @@ export function DraftRow({ e, compact }: { e: TimeEntry; compact?: boolean }) {
         </div>
       </div>
       <div className="task-actions" style={{ opacity: 1 }} onClick={(x) => x.stopPropagation()}>
+        {matches.map((t) => (
+          <button
+            key={t.id}
+            className="btn sm draft-timer"
+            title={`Log ${timerHours(t).toFixed(1)} hr from the ${s.find('cases', t.caseId)?.name || 'general'} timer${t.narrative ? ` (“${t.narrative}”)` : ''} · ${fmtStarted(t)}${h ? ` · plus the ${h} hr typed in` : ''} — the timer is cleared`}
+            onClick={() => useTimer(t.id)}
+          >
+            <TimerIcon size={13} />
+            <span>Add timer</span>
+            <span className="mono">{fmtElapsed(elapsedMs(t))}</span>
+          </button>
+        ))}
         <input
           className="input sm"
           style={{ width: 64 }}
