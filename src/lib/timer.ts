@@ -5,10 +5,12 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { roundTenth, suggestCodes } from './utbms'
 import { store, uid } from './store'
 import { openDialog } from './ui'
-import { todayISO } from './dates'
+import { addDays, fmtShort, fmtTime, todayISO, type ISODate } from './dates'
 
 export interface Timer {
   id: string
+  /** When you first started this timer. Stays put through pauses and resumes; the time entry goes on this day. */
+  startedAt?: number
   /** When the current run started (ignored while paused). */
   start: number
   caseId?: string
@@ -29,11 +31,12 @@ const emit = () => listeners.forEach((l) => l())
 
 export async function loadTimer() {
   const saved = await store.kvGet<Timer[]>('timers')
-  if (saved) timers = saved
+  // Timers from before the start date was kept: the latest run's start is the best guess.
+  if (saved) timers = saved.map((t) => (t.startedAt ? t : { ...t, startedAt: t.start }))
   else {
     // Earlier versions kept a single timer under 'timer'.
     const old = await store.kvGet<Omit<Timer, 'id'>>('timer')
-    timers = old ? [{ ...old, id: uid() }] : []
+    timers = old ? [{ ...old, id: uid(), startedAt: old.start }] : []
     if (old) {
       void store.kvSet('timers', timers)
       void store.kvSet('timer', undefined)
@@ -58,6 +61,23 @@ export function resumeOnly(list: Timer[], id: string, now: number): Timer[] {
   return pauseAll(list, now).map((t) => (t.id === id ? { ...t, paused: false, start: now } : t))
 }
 
+/** The day you started the timer. */
+export const startedOn = (t: Timer): ISODate => todayISO(new Date(t.startedAt ?? t.start))
+
+/** True if the timer was started on an earlier day than today. */
+export const startedBeforeToday = (t: Timer, now = Date.now()) => startedOn(t) < todayISO(new Date(now))
+
+/** "Started today 9:12 AM", "Started yesterday 4:05 PM", "Started Fri Dec 11, 9:12 AM". */
+export function fmtStarted(t: Timer, now = Date.now()): string {
+  const d = new Date(t.startedAt ?? t.start)
+  const time = fmtTime(`${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`)
+  const day = todayISO(d)
+  const today = todayISO(new Date(now))
+  if (day === today) return `Started today ${time}`
+  if (day === addDays(today, -1)) return `Started yesterday ${time}`
+  return `Started ${fmtShort(day)}, ${time}`
+}
+
 export function elapsedMs(t?: Timer, now = Date.now()) {
   if (!t) return 0
   return (t.bankedMs || 0) + (t.paused ? 0 : now - t.start)
@@ -65,7 +85,7 @@ export function elapsedMs(t?: Timer, now = Date.now()) {
 
 export function startTimer(t: Omit<Timer, 'start' | 'id'> = {}) {
   const now = Date.now()
-  timers = [...pauseAll(timers, now), { ...t, id: uid(), start: now, bankedMs: 0 }]
+  timers = [...pauseAll(timers, now), { ...t, id: uid(), startedAt: now, start: now, bankedMs: 0 }]
   persist()
 }
 
@@ -93,7 +113,8 @@ export function stopTimer(id: string) {
   timers = timers.filter((x) => x.id !== id)
   persist()
   const codes = t.taskCode || t.activityCode ? { taskCode: t.taskCode, activityCode: t.activityCode, tplKey: t.tplKey } : t.narrative ? suggestCodes(t.narrative) : {}
-  openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: todayISO(), ...codes } })
+  // Logged on the day you started it, even if you stop it days later.
+  openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: startedOn(t), ...codes } })
 }
 
 export function cancelTimer(id: string) {

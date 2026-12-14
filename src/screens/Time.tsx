@@ -6,7 +6,7 @@ import { addDays, fmtMDY, fmtShort, startOfWeek, todayISO } from '../lib/dates'
 import { saveFile } from '../lib/platform'
 import { timeXlsx } from '../lib/reports'
 import { useStore } from '../lib/store'
-import { cancelTimer, elapsedMs, fmtElapsed, pauseTimer, resumeTimer, startTimer, stopTimer, updateTimer, useTimers } from '../lib/timer'
+import { cancelTimer, elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, startTimer, stopTimer, updateTimer, useTimers } from '../lib/timer'
 import type { TimeEntry } from '../lib/types'
 import { navigate, openDialog, toast } from '../lib/ui'
 import { codeLabel, roundTenth } from '../lib/utbms'
@@ -71,7 +71,11 @@ export function Time() {
                   </select>
                   <input className="input sm grow" value={t.narrative || ''} placeholder="What you're working on" onChange={(e) => updateTimer(t.id, { narrative: e.target.value })} />
                 </div>
-                {t.taskId && <div className="tiny muted ellipsis">For task: {s.find('tasks', t.taskId)?.title}</div>}
+                <div className="tiny ellipsis" style={{ color: startedBeforeToday(t) ? 'var(--amber)' : 'var(--muted)', fontWeight: startedBeforeToday(t) ? 600 : undefined }}>
+                  {fmtStarted(t)}
+                  {startedBeforeToday(t) ? ' — the entry will be dated that day' : ''}
+                  {t.taskId ? ` · For task: ${s.find('tasks', t.taskId)?.title}` : ''}
+                </div>
               </div>
               {t.paused ? (
                 <button className="btn sm" onClick={() => resumeTimer(t.id)}>

@@ -5,7 +5,7 @@ import { businessDaysBetween, diffDays, fmtShort, relDay, todayISO, type ISODate
 import { store } from '../lib/store'
 import { TASK_KIND_LABEL, type Task } from '../lib/types'
 import { navigate, openDialog, toast } from '../lib/ui'
-import { elapsedMs, fmtElapsed, pauseTimer, resumeTimer, startTaskTimer, stopTimer, useTaskTimer } from '../lib/timer'
+import { elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, startedOn, startTaskTimer, stopTimer, useTaskTimer } from '../lib/timer'
 import { timerNarrative } from '../lib/templates'
 
 export function DueChip({ date, label, done }: { date?: ISODate; label?: string; done?: boolean }) {
@@ -219,13 +219,14 @@ function TaskTimer({ t }: { t: Task }) {
     <div className={`task-actions task-timer ${timer.paused ? 'paused' : 'on'}`} onClick={(e) => e.stopPropagation()}>
       <button
         className="btn sm"
-        title={timer.paused ? 'Resume this timer (pauses any other)' : 'Pause'}
+        title={`${timer.paused ? 'Resume this timer (pauses any other)' : 'Pause'} · ${fmtStarted(timer)}`}
         onClick={() => (timer.paused ? resumeTimer(timer.id) : pauseTimer(timer.id))}
       >
         {timer.paused ? <Play size={13} /> : <Pause size={13} />}
         <span className="mono">{fmtElapsed(elapsedMs(timer))}</span>
+        {startedBeforeToday(timer) && <span className="timer-since">since {fmtShort(startedOn(timer))}</span>}
       </button>
-      <button className="btn sm" title="Stop and log the time" onClick={() => stopTimer(timer.id)}>
+      <button className="btn sm" title={`Stop and log the time (dated ${fmtShort(startedOn(timer))})`} onClick={() => stopTimer(timer.id)}>
         <Square size={12} />
       </button>
     </div>

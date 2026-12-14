@@ -23,7 +23,7 @@ import { addBusinessDays, todayISO } from './lib/dates'
 import { onReminders } from './lib/notify'
 import { isNative } from './lib/platform'
 import { useStore } from './lib/store'
-import { elapsedMs, fmtElapsed, pauseTimer, resumeTimer, stopTimer, useTimers } from './lib/timer'
+import { elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, stopTimer, useTimers } from './lib/timer'
 import { dismissToast, navigate, openDialog, toast, useUI } from './lib/ui'
 import { dayRules } from './lib/actions'
 import { AddMenu, CaseEditor, ConfirmDialog, EventEditor, WorkflowDialog } from './components/Dialogs'
@@ -320,6 +320,7 @@ function TimerWidget() {
         {s.find('cases', t.caseId)?.name || 'General'}
         {t.narrative ? ` · ${t.narrative}` : ''}
       </div>
+      <div className="tiny" style={{ color: startedBeforeToday(t) ? '#f5c26b' : '#8fa0bb' }}>{fmtStarted(t)}</div>
       {others > 0 && (
         <button className="timer-more" onClick={() => navigate('time')}>
           {t.paused ? `${timers.length} timers paused` : `+ ${others} paused`}

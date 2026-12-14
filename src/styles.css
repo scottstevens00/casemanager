@@ -1551,3 +1551,10 @@ button.chip {
     display: inline;
   }
 }
+
+/* A task timer started on an earlier day shows that day. */
+.timer-since {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--amber);
+}

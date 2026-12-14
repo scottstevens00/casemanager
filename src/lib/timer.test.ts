@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest'
+import { fmtStarted, pauseAll, resumeOnly, startedBeforeToday, startedOn, type Timer } from './timer'
+
+const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).getTime()
+
+describe('timer start date', () => {
+  const t: Timer = { id: 't1', startedAt: at(11, 9, 12), start: at(11, 9, 12), bankedMs: 0 }
+
+  it('keeps the day you started it through pauses and resumes', () => {
+    const paused = pauseAll([t], at(11, 10))
+    const resumed = resumeOnly(paused, 't1', at(14, 8, 30))
+    expect(resumed[0].start).toBe(at(14, 8, 30))
+    expect(resumed[0].startedAt).toBe(at(11, 9, 12))
+    expect(startedOn(resumed[0])).toBe('2026-12-11')
+  })
+
+  it('says when it was started', () => {
+    expect(fmtStarted(t, at(11, 15))).toBe('Started today 9:12 AM')
+    expect(fmtStarted(t, at(12, 8))).toBe('Started yesterday 9:12 AM')
+    expect(fmtStarted(t, at(14, 12))).toBe('Started Fri Dec 11, 9:12 AM')
+    expect(startedBeforeToday(t, at(11, 23))).toBe(false)
+    expect(startedBeforeToday(t, at(14, 9))).toBe(true)
+  })
+
+  it('falls back to the current run for timers saved before this was tracked', () => {
+    expect(startedOn({ id: 'old', start: at(10, 16, 5), paused: true, bankedMs: 60_000 })).toBe('2026-12-10')
+  })
+})
