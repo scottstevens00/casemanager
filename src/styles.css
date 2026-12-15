@@ -1565,3 +1565,14 @@ button.chip {
   border-color: color-mix(in srgb, var(--blue) 35%, var(--line));
   color: var(--blue);
 }
+
+/* Linked timers and entries. */
+.chip.chain {
+  gap: 4px;
+  max-width: 100%;
+}
+.link-select {
+  width: auto;
+  max-width: 104px;
+  color: var(--ink-2);
+}

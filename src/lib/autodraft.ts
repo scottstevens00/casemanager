@@ -61,12 +61,12 @@ export function logDraftFromTimer(draftId: string, timerId: string, typedHours =
   const timer = pauseAll([t], now)[0]
   const hours = roundTenth(elapsedMs(timer, now) / 3_600_000 + (typedHours > 0 ? typedHours : 0))
   cancelTimer(timerId)
-  fillDraft(draftId, hours)
+  fillDraft(draftId, hours, t.linkId ? { linkId: t.linkId } : {})
   return { hours, timer }
 }
 
 /** Undo for logDraftFromTimer: the entry goes back to a draft and the timer comes back, paused. */
 export function undoDraftFromTimer(draftId: string, timer: Timer) {
-  store.save('time', { id: draftId, hours: 0, draft: true })
+  store.save('time', { id: draftId, hours: 0, draft: true, ...(timer.linkId ? { linkId: undefined } : {}) })
   restoreTimer(timer)
 }

@@ -1,4 +1,4 @@
-import { CalendarClock, Check as CheckIcon, Clock, Mail, MessageSquareReply, Pause, Play, Repeat, Send, Square, ThumbsUp } from 'lucide-react'
+import { CalendarPlus, CalendarClock, Check as CheckIcon, Clock, Mail, MessageSquareReply, Pause, Play, Repeat, Send, Square, ThumbsUp } from 'lucide-react'
 import { approveSendOut, completeTask, dayRules, dueState, effectiveDue, finishedOnTime, markFollowedUp, reopenTask, sendOut, snooze } from '../lib/actions'
 import { approverFor, firstName, isQpo, sendStage } from '../lib/sendout'
 import { businessDaysBetween, diffDays, fmtShort, relDay, todayISO, type ISODate } from '../lib/dates'
@@ -6,6 +6,7 @@ import { store } from '../lib/store'
 import { TASK_KIND_LABEL, type Task } from '../lib/types'
 import { navigate, openDialog, toast } from '../lib/ui'
 import { elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, startedOn, startTaskTimer, stopTimer, useTaskTimer } from '../lib/timer'
+import { continueTimer } from '../lib/links'
 import { timerNarrative } from '../lib/templates'
 
 export function DueChip({ date, label, done }: { date?: ISODate; label?: string; done?: boolean }) {
@@ -226,6 +227,19 @@ function TaskTimer({ t }: { t: Task }) {
         <span className="mono">{fmtElapsed(elapsedMs(timer))}</span>
         {startedBeforeToday(timer) && <span className="timer-since">since {fmtShort(startedOn(timer))}</span>}
       </button>
+      {startedBeforeToday(timer) && (
+        <button
+          className="btn sm"
+          title={`Continue today: starts a new timer linked to the ${fmtShort(startedOn(timer))} one, so each day logs on its own date`}
+          onClick={() => {
+            continueTimer(timer.id)
+            toast(`Started today's part — linked to ${fmtShort(startedOn(timer))}`)
+          }}
+        >
+          <CalendarPlus size={13} />
+          <span>Today</span>
+        </button>
+      )}
       <button className="btn sm" title={`Stop and log the time (dated ${fmtShort(startedOn(timer))})`} onClick={() => stopTimer(timer.id)}>
         <Square size={12} />
       </button>

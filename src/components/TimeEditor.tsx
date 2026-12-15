@@ -1,8 +1,10 @@
-import { AlertTriangle, Check as CheckIcon, Trash2 } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, Check as CheckIcon, Link2, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { fmtShort, todayISO } from '../lib/dates'
 import { flagsFor, firmPeople } from '../lib/billingctx'
 import { useStore } from '../lib/store'
+import { continueEntry, partsOf, unlink } from '../lib/links'
+import { fmtElapsed } from '../lib/timer'
 import { templateByKey, TEMPLATES } from '../lib/templates'
 import type { TimeEntry } from '../lib/types'
 import { closeDialog, confirmAction, toast } from '../lib/ui'
@@ -68,6 +70,19 @@ export function TimeEditor({ id, draft }: { id?: string; draft?: Partial<TimeEnt
               <Trash2 size={14} /> {isDraft ? 'Not billable' : ''}
             </button>
           )}
+          {existing && !isDraft && (
+            <button
+              className="btn"
+              title="Start a timer for today that continues this work. Today's time logs as its own entry, linked to this one."
+              onClick={() => {
+                continueEntry(existing.id)
+                closeDialog()
+                toast(`Timer started — linked to ${fmtShort(existing.date)}`)
+              }}
+            >
+              <CalendarPlus size={14} /> Continue today
+            </button>
+          )}
           <div className="spacer" />
           <button className="btn" onClick={closeDialog}>
             Cancel
@@ -81,6 +96,22 @@ export function TimeEditor({ id, draft }: { id?: string; draft?: Partial<TimeEnt
       {existing?.exportedOn && (
         <div className="banner" style={{ marginBottom: 12 }}>
           <AlertTriangle size={15} /> Already sent to Tabs3 in the {fmtShort(existing.exportedOn)} spreadsheet. Changes here won't reach Tabs3 — change it there too.
+        </div>
+      )}
+      {existing?.linkId && partsOf(existing.linkId).length > 1 && (
+        <div className="banner" style={{ marginBottom: 12, alignItems: 'flex-start' }}>
+          <Link2 size={15} />
+          <div className="grow">
+            <b>Linked — same work over several days</b>
+            <div className="small">
+              {partsOf(existing.linkId)
+                .map((p) => `${fmtShort(p.date)}: ${p.kind === 'timer' ? `timer ${fmtElapsed(p.hours * 3_600_000)}${p.running ? ' (running)' : ''}` : `${p.hours.toFixed(1)} hr`}${p.id === existing.id ? ' (this one)' : ''}`)
+                .join(' · ')}
+            </div>
+          </div>
+          <button className="btn sm ghost" onClick={() => (unlink('entry', existing.id), toast('Unlinked'))}>
+            Unlink
+          </button>
         </div>
       )}
       {isDraft && (

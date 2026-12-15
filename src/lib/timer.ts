@@ -23,6 +23,8 @@ export interface Timer {
   /** Time banked from earlier runs. */
   bankedMs?: number
   paused?: boolean
+  /** Linked with other timers and entries for the same work on other days (each logs on its own day). */
+  linkId?: string
 }
 
 let timers: Timer[] = []
@@ -100,7 +102,7 @@ export function resumeTimer(id: string) {
   persist()
 }
 
-export function updateTimer(id: string, patch: Partial<Pick<Timer, 'caseId' | 'narrative' | 'taskId' | 'taskCode' | 'activityCode' | 'tplKey'>>) {
+export function updateTimer(id: string, patch: Partial<Pick<Timer, 'caseId' | 'narrative' | 'taskId' | 'taskCode' | 'activityCode' | 'tplKey' | 'linkId'>>) {
   timers = timers.map((t) => (t.id === id ? { ...t, ...patch } : t))
   persist()
 }
@@ -114,7 +116,7 @@ export function stopTimer(id: string) {
   persist()
   const codes = t.taskCode || t.activityCode ? { taskCode: t.taskCode, activityCode: t.activityCode, tplKey: t.tplKey } : t.narrative ? suggestCodes(t.narrative) : {}
   // Logged on the day you started it, even if you stop it days later.
-  openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: startedOn(t), ...codes } })
+  openDialog({ type: 'time', draft: { caseId: t.caseId, taskId: t.taskId, narrative: t.narrative || '', hours, date: startedOn(t), linkId: t.linkId, ...codes } })
 }
 
 /** Pure: the hours on a timer right now, rounded up to the tenth. */
@@ -139,6 +141,14 @@ export function timersForEntry(e: { taskId?: string; caseId?: string }, list: Ti
 }
 
 export const findTimer = (id: string) => timers.find((t) => t.id === id)
+
+export const allTimers = () => timers
+
+/** Sets or clears the link on several timers at once. */
+export function setTimerLinks(patch: Record<string, string | undefined>) {
+  timers = timers.map((t) => (t.id in patch ? { ...t, linkId: patch[t.id] } : t))
+  persist()
+}
 
 /** Puts a timer back (Undo), paused. */
 export function restoreTimer(t: Timer) {
@@ -172,17 +182,23 @@ export function useTimers(): Timer[] {
   return list
 }
 
+/** A task's current timer: the running one, else the latest (a task continued over days has one per day). */
+export function latestTaskTimer(list: Timer[], taskId: string): Timer | undefined {
+  const mine = list.filter((x) => x.taskId === taskId)
+  return mine.find((x) => !x.paused) || mine.sort((a, b) => (b.startedAt ?? b.start) - (a.startedAt ?? a.start))[0]
+}
+
 /** The timer tied to one task, if any. Only ticks while that timer runs, so long task lists stay quiet. */
 export function useTaskTimer(taskId: string): Timer | undefined {
   const list = useSyncExternalStore(subscribe, () => timers)
-  const t = list.find((x) => x.taskId === taskId)
+  const t = latestTaskTimer(list, taskId)
   useTick(!!t && !t.paused)
   return t
 }
 
-/** Starts (or resumes) the timer for a task. One timer per task; starting it pauses whatever else was running. */
+/** Starts (or resumes) the timer for a task. Starting it pauses whatever else was running. */
 export function startTaskTimer(t: Omit<Timer, 'start' | 'id'> & { taskId: string }) {
-  const existing = timers.find((x) => x.taskId === t.taskId)
+  const existing = latestTaskTimer(timers, t.taskId)
   if (existing) resumeTimer(existing.id)
   else startTimer(t)
 }

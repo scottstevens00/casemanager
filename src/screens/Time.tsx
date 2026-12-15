@@ -1,12 +1,14 @@
-import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, Timer as TimerIcon, X } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, Timer as TimerIcon, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { dropDraft, fillDraft, logDraftFromTimer, undoDraftFromTimer } from '../lib/autodraft'
 import { firmPeople, flagsFor } from '../lib/billingctx'
+import { continueTimer, linkTargets, linkTimerTo, unlink } from '../lib/links'
+import { ChainChip } from '../components/Chain'
 import { addDays, fmtMDY, fmtShort, startOfWeek, todayISO } from '../lib/dates'
 import { saveFile } from '../lib/platform'
 import { timeXlsx } from '../lib/reports'
 import { useStore } from '../lib/store'
-import { cancelTimer, elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, startTimer, stopTimer, timerHours, timersForEntry, updateTimer, useTimers } from '../lib/timer'
+import { cancelTimer, elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, startedOn, startTimer, stopTimer, timerHours, timersForEntry, updateTimer, useTimers, type Timer } from '../lib/timer'
 import type { TimeEntry } from '../lib/types'
 import { navigate, openDialog, toast } from '../lib/ui'
 import { codeLabel, roundTenth } from '../lib/utbms'
@@ -76,7 +78,25 @@ export function Time() {
                   {startedBeforeToday(t) ? ' — the entry will be dated that day' : ''}
                   {t.taskId ? ` · For task: ${s.find('tasks', t.taskId)?.title}` : ''}
                 </div>
+                {t.linkId && (
+                  <div>
+                    <ChainChip linkId={t.linkId} self={t.id} />
+                  </div>
+                )}
               </div>
+              {startedBeforeToday(t) && !timers.some((x) => !!t.linkId && x.linkId === t.linkId && !startedBeforeToday(x)) && (
+                <button
+                  className="btn sm"
+                  title={`Start today's part as a new timer, linked to this one. This one stays dated ${fmtShort(startedOn(t))}.`}
+                  onClick={() => {
+                    continueTimer(t.id)
+                    toast(`Started today's part — linked to ${fmtShort(startedOn(t))}`)
+                  }}
+                >
+                  <CalendarPlus size={13} /> Continue today
+                </button>
+              )}
+              <LinkSelect t={t} />
               {t.paused ? (
                 <button className="btn sm" onClick={() => resumeTimer(t.id)}>
                   <Play size={13} /> Resume
@@ -196,7 +216,15 @@ export function Time() {
                     <td className="nowrap small" title={`${codeLabel(t.taskCode)} / ${codeLabel(t.activityCode)}`}>
                       {[t.taskCode, t.activityCode].filter(Boolean).join(' · ') || <span className="muted">—</span>}
                     </td>
-                    <td>{t.narrative}</td>
+                    <td>
+                      {t.narrative}
+                      {t.linkId && (
+                        <>
+                          {' '}
+                          <ChainChip linkId={t.linkId} self={t.id} />
+                        </>
+                      )}
+                    </td>
                     <td className="nowrap">
                       {flags.length > 0 && (
                         <span className="chip amber" title={flags.map((f) => `${f.label}: ${f.text}`).join('\n')}>
@@ -213,6 +241,53 @@ export function Time() {
         </div>
       </div>
     </div>
+  )
+}
+
+/** Link a timer to another timer or a logged entry for the same work (or unlink it). */
+function LinkSelect({ t }: { t: Timer }) {
+  const targets = linkTargets(t)
+  if (!targets.length && !t.linkId) return null
+  const timersT = targets.filter((x) => x.kind === 'timer')
+  const entriesT = targets.filter((x) => x.kind === 'entry')
+  return (
+    <select
+      className="select sm link-select"
+      value=""
+      title="Link this timer to another timer or a logged entry for the same work. Each keeps its own day."
+      onChange={(e) => {
+        const v = e.target.value
+        if (!v) return
+        if (v === 'unlink') {
+          unlink('timer', t.id)
+          return toast('Unlinked')
+        }
+        const [kind, id] = v.split(':') as ['timer' | 'entry', string]
+        linkTimerTo(t.id, { kind, id })
+        toast('Linked — each part still logs on its own day')
+      }}
+    >
+      <option value="">{t.linkId ? 'Linked ▾' : 'Link to…'}</option>
+      {t.linkId && <option value="unlink">Unlink this timer</option>}
+      {timersT.length > 0 && (
+        <optgroup label="Timers">
+          {timersT.map((x) => (
+            <option key={x.id} value={`timer:${x.id}`}>
+              {x.label}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {entriesT.length > 0 && (
+        <optgroup label="Logged entries">
+          {entriesT.map((x) => (
+            <option key={x.id} value={`entry:${x.id}`}>
+              {x.label}
+            </option>
+          ))}
+        </optgroup>
+      )}
+    </select>
   )
 }
 

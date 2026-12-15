@@ -134,6 +134,8 @@ export interface TimeEntry extends Base {
   exportBatch?: string
   /** Billing warnings you looked at and decided were fine (warning ids). */
   okFlags?: string[]
+  /** Work that ran over several days: each day is its own entry, and they share this id. */
+  linkId?: string
 }
 
 /** A carrier's cap on hours for a kind of work (from its billing guidelines). */
