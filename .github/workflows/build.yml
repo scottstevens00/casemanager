@@ -96,7 +96,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="v1.0.${{ github.run_number }}"
-          gh release create "$TAG" "$RUNNER_TEMP/CaseManager.apk" \
-            --title "Case Manager $TAG" \
-            --notes "Phone app build from $(git log -1 --pretty=%s). Install: open this page on your phone and tap CaseManager.apk." \
-            --latest
+          NOTES="Phone app build from $(git log -1 --pretty=%s). Install: open this page on your phone and tap CaseManager.apk."
+          # GitHub sometimes answers 500 here; try a few times, clearing any half-made draft in between.
+          for i in 1 2 3 4; do
+            if gh release create "$TAG" "$RUNNER_TEMP/CaseManager.apk" --title "Case Manager $TAG" --notes "$NOTES" --latest; then exit 0; fi
+            echo "Release attempt $i failed; retrying"
+            gh release delete "$TAG" --yes --cleanup-tag 2>/dev/null || true
+            sleep $((i * 15))
+          done
+          exit 1
