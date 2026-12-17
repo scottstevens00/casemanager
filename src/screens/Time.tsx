@@ -1,10 +1,11 @@
-import { AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, Timer as TimerIcon, X } from 'lucide-react'
+import { PictureInPicture2, AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, Timer as TimerIcon, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { dropDraft, fillDraft, logDraftFromTimer, undoDraftFromTimer } from '../lib/autodraft'
 import { firmPeople, flagsFor } from '../lib/billingctx'
 import { continueTimer, linkTargets, linkTimerTo, unlink } from '../lib/links'
 import { capsValue } from '../lib/caps'
 import { ChainChip } from '../components/Chain'
+import { miniSupported, openMiniTimer } from '../components/MiniTimer'
 import { addDays, fmtMDY, fmtShort, startOfWeek, todayISO } from '../lib/dates'
 import { saveFile } from '../lib/platform'
 import { timeXlsx } from '../lib/reports'
@@ -57,6 +58,11 @@ export function Time() {
         <div className="card-head">
           <h2 className="grow">Timers</h2>
           <span className="small muted hide-mobile">One runs at a time — starting or resuming one pauses the others.</span>
+          {miniSupported() && (
+            <button className="btn sm" onClick={() => openMiniTimer()} title="A small timer bar that stays on top of Word, Outlook and everything else">
+              <PictureInPicture2 size={14} /> Mini timer
+            </button>
+          )}
         </div>
         <div className="list">
           {timers.map((t) => (

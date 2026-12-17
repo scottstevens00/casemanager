@@ -15,6 +15,7 @@ import {
   Repeat,
   Settings as SettingsIcon,
   Square,
+  PictureInPicture2,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { effectiveDue } from './lib/actions'
@@ -23,6 +24,7 @@ import { addBusinessDays, todayISO } from './lib/dates'
 import { onReminders } from './lib/notify'
 import { isNative } from './lib/platform'
 import { useStore } from './lib/store'
+import { MiniTimerHost, miniSupported, openMiniTimer } from './components/MiniTimer'
 import { elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, stopTimer, useTimers } from './lib/timer'
 import { dismissToast, navigate, openDialog, toast, useUI } from './lib/ui'
 import { dayRules } from './lib/actions'
@@ -241,6 +243,7 @@ export function App() {
       </nav>
 
       {addOpen && <AddMenu onPick={onAdd} onClose={() => setAddOpen(false)} />}
+      <MiniTimerHost />
       {ui.dialogs.map((d, i) => (
         <ErrorBoundary key={i}>
           <DialogHost d={d} />
@@ -293,10 +296,17 @@ function TimerWidget() {
   const t = timers.find((x) => !x.paused) || timers[timers.length - 1]
   if (!t)
     return (
-      <button className="nav-item" onClick={() => navigate('time')}>
-        <Play size={15} />
-        <span>Start a timer</span>
-      </button>
+      <div className="row" style={{ gap: 4 }}>
+        <button className="nav-item grow" onClick={() => navigate('time')}>
+          <Play size={15} />
+          <span>Start a timer</span>
+        </button>
+        {miniSupported() && (
+          <button className="icon-btn" style={{ color: '#aebbd0' }} onClick={() => openMiniTimer()} title="Mini timer: a small timer bar that stays on top of your other windows">
+            <PictureInPicture2 size={15} />
+          </button>
+        )}
+      </div>
     )
   const others = timers.length - 1
   return (
@@ -315,6 +325,11 @@ function TimerWidget() {
         <button className="icon-btn" style={{ color: '#fff' }} onClick={() => stopTimer(t.id)} title="Stop and log">
           <Square size={14} />
         </button>
+        {miniSupported() && (
+          <button className="icon-btn" style={{ color: '#fff' }} onClick={() => openMiniTimer()} title="Mini timer: a small timer bar that stays on top of your other windows">
+            <PictureInPicture2 size={14} />
+          </button>
+        )}
       </div>
       <div className="small ellipsis" style={{ color: '#aebbd0' }}>
         {s.find('cases', t.caseId)?.name || 'General'}
