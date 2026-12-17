@@ -122,9 +122,13 @@ class Store {
 
   /** Create or update a record. Pass `id` to update; omit it to create. */
   save<C extends Collection>(col: C, data: Partial<RecordOf<C>> & { id?: string }): RecordOf<C> {
-    // The firm bills in ALL CAPS: time entry narratives are stored that way (Settings → Billing can turn it off).
-    const n = (data as { narrative?: unknown }).narrative
-    if (col === 'time' && typeof n === 'string' && this.settings.billingCaps !== false && n !== n.toUpperCase()) data = { ...data, narrative: n.toUpperCase() }
+    // ALL CAPS, the way the firm bills: time entry narratives and task and key-date names are stored that way
+    // (Settings → Billing can turn it off).
+    if (this.settings.billingCaps !== false) {
+      const field = col === 'time' ? 'narrative' : col === 'tasks' || col === 'events' ? 'title' : undefined
+      const v = field ? (data as Record<string, unknown>)[field] : undefined
+      if (field && typeof v === 'string' && v !== v.toUpperCase()) data = { ...data, [field]: v.toUpperCase() }
+    }
     const arr = this.db[col] as RecordOf<C>[]
     const now = Date.now()
     const rev = ++this.meta.rev

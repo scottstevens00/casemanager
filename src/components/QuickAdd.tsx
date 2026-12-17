@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react'
 import { dayRules, turnInDate } from '../lib/actions'
 import { addBusinessDays, fmtShort, todayISO } from '../lib/dates'
 import { parseQuickAdd } from '../lib/quickadd'
+import { billCaps } from '../lib/caps'
 import { store, useStore } from '../lib/store'
 import { openDialog, toast } from '../lib/ui'
 
@@ -98,7 +99,7 @@ export function QuickAdd({ caseId }: { caseId?: string }) {
         <div className="card qa-pop">
           <div className="small" style={{ fontWeight: 600 }}>
             {parsed.followUp ? 'Follow-up: ' : ''}
-            {parsed.title || '…'}
+            {billCaps(parsed.title) || '…'}
           </div>
           <div className="qa-preview">
             {c ? <span className="chip case">{c.name}</span> : <span className="chip ghost">No case — start with “Name:”</span>}

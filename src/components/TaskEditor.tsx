@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { afterCompleted, dayRules, turnInDate } from '../lib/actions'
 import { autoDraft } from '../lib/autodraft'
 import { approverFor, firstName, isQpo } from '../lib/sendout'
+import { capsValue } from '../lib/caps'
 import { usesTurnIn } from '../lib/taskdates'
 import { addBusinessDays, fmtLong, fmtShort, todayISO } from '../lib/dates'
 import { taskToIcs, buildIcs } from '../lib/ics'
@@ -144,7 +145,7 @@ export function TaskEditor({ id, draft }: { id?: string; draft?: Partial<Task> }
             style={{ minHeight: 56, fontSize: 15, fontWeight: 550 }}
             value={t.title || ''}
             autoFocus={!existing}
-            onChange={(e) => set({ title: e.target.value })}
+            onChange={(e) => set({ title: capsValue(e.target) })}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) save()
             }}

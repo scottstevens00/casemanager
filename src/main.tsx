@@ -6,7 +6,7 @@ import { initBackup } from './lib/backup'
 import { initNativeNotifications, startReminderLoop } from './lib/notify'
 import { isNative } from './lib/platform'
 import { store } from './lib/store'
-import { capsExistingEntries } from './lib/caps'
+import { capsExistingEntries, capsExistingNames } from './lib/caps'
 import { loadTimer } from './lib/timer'
 import { initialRoute } from './lib/ui'
 import './styles.css'
@@ -23,6 +23,10 @@ async function boot() {
   if (!store.meta.migrations?.includes('caps-v1')) {
     capsExistingEntries()
     store.updateMeta({ migrations: [...(store.meta.migrations || []), 'caps-v1'] })
+  }
+  if (!store.meta.migrations?.includes('caps-names-v1')) {
+    capsExistingNames()
+    store.updateMeta({ migrations: [...(store.meta.migrations || []), 'caps-names-v1'] })
   }
   if (store.meta.deviceName === 'This device') store.updateMeta({ deviceName: isNative() ? 'Phone' : 'Work PC' })
   await loadTimer()

@@ -1,5 +1,5 @@
-// The firm bills in ALL CAPS, so billing narratives (time entries, timers, drafted entries) are uppercased
-// as you type and whenever they're saved. Settings → Billing can turn it off.
+// The firm bills in ALL CAPS, so billing narratives (time entries, timers, drafted entries) and task and key-date
+// names are uppercased as you type and whenever they're saved. Settings → Billing can turn it off.
 
 import { store } from './store'
 
@@ -26,4 +26,11 @@ export function capsExistingEntries() {
   for (const e of store.list('time')) {
     if (!e.exportedOn && e.narrative && e.narrative !== e.narrative.toUpperCase()) store.save('time', { id: e.id, narrative: e.narrative })
   }
+}
+
+/** Uppercases existing task and key-date names (first run, or when caps is turned back on). */
+export function capsExistingNames() {
+  if (!capsOn()) return
+  for (const t of store.list('tasks')) if (t.title && t.title !== t.title.toUpperCase()) store.save('tasks', { id: t.id, title: t.title })
+  for (const e of store.list('events')) if (e.title && e.title !== e.title.toUpperCase()) store.save('events', { id: e.id, title: e.title })
 }

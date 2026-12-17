@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { DEFAULT_RESTRICTED_WORDS, starterLimits } from '../lib/billing'
 import { uid, useStore } from '../lib/store'
 import { templateByKey, TEMPLATES } from '../lib/templates'
-import { capsExistingEntries } from '../lib/caps'
+import { capsExistingEntries, capsExistingNames } from '../lib/caps'
 import type { HourLimit, NarrativeTemplate } from '../lib/types'
 import { toast } from '../lib/ui'
 import { ACTIVITY_CODES, TASK_CODES } from '../lib/utbms'
@@ -45,9 +45,12 @@ export function BillingSettings() {
             checked={st.billingCaps !== false}
             onChange={(v) => {
               s.updateSettings({ billingCaps: v })
-              if (v) capsExistingEntries()
+              if (v) {
+                capsExistingEntries()
+                capsExistingNames()
+              }
             }}
-            label="Billing narratives in ALL CAPS (time entries, timers and drafted entries, as you type)"
+            label="ALL CAPS as you type: task and key-date names, time entries, timers and drafted entries"
           />
         </div>
       </div>

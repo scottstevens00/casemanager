@@ -4,6 +4,7 @@ import { dayRules, saveEvent } from '../lib/actions'
 import { autoDraft } from '../lib/autodraft'
 import { fmtLong, fmtShort, todayISO } from '../lib/dates'
 import { circuitCourt, expandCourt, matchCounty, MI_COUNTIES } from '../lib/courts'
+import { capsValue } from '../lib/caps'
 import { buildIcs, eventToIcs } from '../lib/ics'
 import { saveFile } from '../lib/platform'
 import { store, uid, useStore } from '../lib/store'
@@ -271,7 +272,7 @@ export function EventEditor({ id, draft }: { id?: string; draft?: Partial<CaseEv
     >
       <div className="form-grid">
         <Field label="What" className="span-2">
-          <input className="input" autoFocus={!existing} placeholder="e.g. Deposition of Dr. Smith" value={e.title || ''} onChange={(x) => set({ title: x.target.value })} />
+          <input className="input" autoFocus={!existing} placeholder="e.g. Deposition of Dr. Smith" value={e.title || ''} onChange={(x) => set({ title: capsValue(x.target) })} />
         </Field>
         <Field label="Type">
           <select className="select" value={e.kind} onChange={(x) => set({ kind: x.target.value as EventKind })}>
