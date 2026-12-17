@@ -6,6 +6,7 @@ import { initBackup } from './lib/backup'
 import { initNativeNotifications, startReminderLoop } from './lib/notify'
 import { isNative } from './lib/platform'
 import { store } from './lib/store'
+import { capsExistingEntries } from './lib/caps'
 import { loadTimer } from './lib/timer'
 import { initialRoute } from './lib/ui'
 import './styles.css'
@@ -18,6 +19,10 @@ async function boot() {
       if (t.status !== 'done' && t.due && !t.target && (t.kind === 'deadline' || (t.kind === 'task' && !!t.rule))) store.save('tasks', { id: t.id, target: turnInDate(t.due), targetAuto: true })
     }
     store.updateMeta({ migrations: [...(store.meta.migrations || []), 'turnin-v1'] })
+  }
+  if (!store.meta.migrations?.includes('caps-v1')) {
+    capsExistingEntries()
+    store.updateMeta({ migrations: [...(store.meta.migrations || []), 'caps-v1'] })
   }
   if (store.meta.deviceName === 'This device') store.updateMeta({ deviceName: isNative() ? 'Phone' : 'Work PC' })
   await loadTimer()

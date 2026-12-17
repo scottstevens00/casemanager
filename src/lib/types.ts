@@ -214,6 +214,8 @@ export interface Settings {
   tabs3TransactionCode?: string
   /** Draft a time entry when you finish a task, send the QPO or send a follow-up. */
   autoDraftTime?: boolean
+  /** Billing narratives (time entries, timers, drafted entries) in ALL CAPS, the way the firm bills. On unless turned off. */
+  billingCaps?: boolean
   /** End-of-day time nudge, 'HH:MM' on business days ('' = off). */
   endOfDayTime?: string
   /** Words carriers reject in narratives. Undefined = the built-in list. */
@@ -255,6 +257,7 @@ export const DEFAULT_SETTINGS: Settings = {
   timekeeperId: '',
   tabs3TransactionCode: '',
   autoDraftTime: true,
+  billingCaps: true,
   endOfDayTime: '16:45',
   hourLimits: [],
   templates: {},

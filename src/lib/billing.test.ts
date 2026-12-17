@@ -162,3 +162,19 @@ describe('task timers', () => {
     expect(timerNarrative(task({ title: 'Prepare exhibit binder for case evaluation', category: 'Admin', status: 'open' })).narrative).toBe('Prepare exhibit binder for case evaluation.')
   })
 })
+
+describe('ALL CAPS narratives', () => {
+  const samples: Partial<TimeEntry>[] = [
+    entry(),
+    entry({ narrative: 'Review file.' }),
+    entry({ narrative: 'Draft motion in limine; review deposition transcript of Dr. Desai.', taskCode: 'L430', activityCode: 'A103' }),
+    entry({ narrative: 'Conference with Heidi re: strategy for expert depositions.', activityCode: 'A105', hours: 0.4 }),
+    entry({ narrative: 'E-file answer with the court and calendar deadlines.' }),
+    entry({ narrative: 'Draft answer to [complaint] paragraphs.' }),
+    entry({ narrative: 'Review ER records re: timing of catheter insertion.', taskCode: 'L210', activityCode: 'A104' }),
+  ]
+  it('raises the same billing warnings in caps as in mixed case', () => {
+    const ctx = { people: ['Heidi Smith'] }
+    for (const e of samples) expect(kinds({ ...e, narrative: e.narrative!.toUpperCase() }, ctx)).toEqual(kinds(e, ctx))
+  })
+})

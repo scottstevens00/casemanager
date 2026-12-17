@@ -4,6 +4,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { roundTenth, suggestCodes } from './utbms'
 import { store, uid } from './store'
+import { billCaps } from './caps'
 import { openDialog } from './ui'
 import { addDays, fmtShort, fmtTime, todayISO, type ISODate } from './dates'
 
@@ -34,7 +35,7 @@ const emit = () => listeners.forEach((l) => l())
 export async function loadTimer() {
   const saved = await store.kvGet<Timer[]>('timers')
   // Timers from before the start date was kept: the latest run's start is the best guess.
-  if (saved) timers = saved.map((t) => (t.startedAt ? t : { ...t, startedAt: t.start }))
+  if (saved) timers = saved.map((t) => ({ ...t, startedAt: t.startedAt ?? t.start, narrative: billCaps(t.narrative) }))
   else {
     // Earlier versions kept a single timer under 'timer'.
     const old = await store.kvGet<Omit<Timer, 'id'>>('timer')
@@ -87,7 +88,7 @@ export function elapsedMs(t?: Timer, now = Date.now()) {
 
 export function startTimer(t: Omit<Timer, 'start' | 'id'> = {}) {
   const now = Date.now()
-  timers = [...pauseAll(timers, now), { ...t, id: uid(), startedAt: now, start: now, bankedMs: 0 }]
+  timers = [...pauseAll(timers, now), { ...t, narrative: billCaps(t.narrative), id: uid(), startedAt: now, start: now, bankedMs: 0 }]
   persist()
 }
 
@@ -103,6 +104,7 @@ export function resumeTimer(id: string) {
 }
 
 export function updateTimer(id: string, patch: Partial<Pick<Timer, 'caseId' | 'narrative' | 'taskId' | 'taskCode' | 'activityCode' | 'tplKey' | 'linkId'>>) {
+  if (patch.narrative !== undefined) patch = { ...patch, narrative: billCaps(patch.narrative) }
   timers = timers.map((t) => (t.id === id ? { ...t, ...patch } : t))
   persist()
 }

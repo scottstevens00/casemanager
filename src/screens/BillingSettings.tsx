@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { DEFAULT_RESTRICTED_WORDS, starterLimits } from '../lib/billing'
 import { uid, useStore } from '../lib/store'
 import { templateByKey, TEMPLATES } from '../lib/templates'
+import { capsExistingEntries } from '../lib/caps'
 import type { HourLimit, NarrativeTemplate } from '../lib/types'
 import { toast } from '../lib/ui'
 import { ACTIVITY_CODES, TASK_CODES } from '../lib/utbms'
@@ -40,6 +41,14 @@ export function BillingSettings() {
         </Field>
         <div className="field" style={{ justifyContent: 'flex-end' }}>
           <Check checked={st.autoDraftTime !== false} onChange={(v) => s.updateSettings({ autoDraftTime: v })} label="Draft a time entry when I finish a task, send the QPO or send a follow-up" />
+          <Check
+            checked={st.billingCaps !== false}
+            onChange={(v) => {
+              s.updateSettings({ billingCaps: v })
+              if (v) capsExistingEntries()
+            }}
+            label="Billing narratives in ALL CAPS (time entries, timers and drafted entries, as you type)"
+          />
         </div>
       </div>
 

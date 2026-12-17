@@ -4,6 +4,7 @@ import { fmtShort, todayISO } from '../lib/dates'
 import { flagsFor, firmPeople } from '../lib/billingctx'
 import { useStore } from '../lib/store'
 import { continueEntry, partsOf, unlink } from '../lib/links'
+import { billCaps, capsValue } from '../lib/caps'
 import { fmtElapsed } from '../lib/timer'
 import { templateByKey, TEMPLATES } from '../lib/templates'
 import type { TimeEntry } from '../lib/types'
@@ -18,8 +19,8 @@ export function TimeEditor({ id, draft }: { id?: string; draft?: Partial<TimeEnt
   const existing = id ? s.find('time', id) : undefined
   const isDraft = !!existing?.draft
   const [t, setT] = useState<Partial<TimeEntry>>(() => {
-    if (existing) return { ...existing }
-    const base: Partial<TimeEntry> = { date: todayISO(), hours: 0.1, ...draft }
+    if (existing) return { ...existing, narrative: billCaps(existing.narrative) }
+    const base: Partial<TimeEntry> = { date: todayISO(), hours: 0.1, ...draft, narrative: billCaps(draft?.narrative) }
     if (base.narrative && !base.taskCode) Object.assign(base, suggestCodes(base.narrative))
     return base
   })
@@ -46,7 +47,7 @@ export function TimeEditor({ id, draft }: { id?: string; draft?: Partial<TimeEnt
   const applyTemplate = (key: string) => {
     const tpl = templateByKey(key, tpls)
     if (!tpl) return
-    set({ narrative: tpl.narrative.replace(/\{(\w+)\}/g, '[$1]'), taskCode: tpl.taskCode, activityCode: tpl.activityCode, tplKey: tpl.key })
+    set({ narrative: billCaps(tpl.narrative.replace(/\{(\w+)\}/g, '[$1]')), taskCode: tpl.taskCode, activityCode: tpl.activityCode, tplKey: tpl.key })
   }
 
   return (
@@ -165,7 +166,7 @@ export function TimeEditor({ id, draft }: { id?: string; draft?: Partial<TimeEnt
             autoFocus={!existing}
             value={t.narrative || ''}
             onChange={(e) => {
-              const narrative = e.target.value
+              const narrative = capsValue(e.target)
               const sug = suggestCodes(narrative)
               set({ narrative, taskCode: t.taskCode && (existing || t.tplKey) ? t.taskCode : sug.taskCode || t.taskCode, activityCode: t.activityCode && (existing || t.tplKey) ? t.activityCode : sug.activityCode || t.activityCode })
             }}

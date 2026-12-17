@@ -35,7 +35,7 @@ export const TABS3_COLUMNS: { header: string; width: number; value: (r: Tabs3Row
 /** The Tabs3 client ID for a case: its own billing ID, else the file number. */
 export const clientIdFor = (c?: Case) => (c?.billingId || c?.fileNo || '').trim()
 
-export function tabs3Rows(entries: TimeEntry[], cases: Case[], settings: Pick<Settings, 'timekeeperId' | 'tabs3TransactionCode'>): Tabs3Row[] {
+export function tabs3Rows(entries: TimeEntry[], cases: Case[], settings: Pick<Settings, 'timekeeperId' | 'tabs3TransactionCode' | 'billingCaps'>): Tabs3Row[] {
   const cmap = new Map(cases.map((c) => [c.id, c]))
   return entries
     .filter((e) => !e.deleted && !e.draft && e.hours > 0)
@@ -48,7 +48,7 @@ export function tabs3Rows(entries: TimeEntry[], cases: Case[], settings: Pick<Se
       taskCode: e.taskCode || '',
       activityCode: e.activityCode || '',
       hours: Math.round(e.hours * 10) / 10,
-      description: e.narrative.replace(/\s+/g, ' ').trim(),
+      description: (settings.billingCaps === false ? e.narrative : e.narrative.toUpperCase()).replace(/\s+/g, ' ').trim(),
     }))
 }
 

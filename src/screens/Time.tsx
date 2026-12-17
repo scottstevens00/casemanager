@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { dropDraft, fillDraft, logDraftFromTimer, undoDraftFromTimer } from '../lib/autodraft'
 import { firmPeople, flagsFor } from '../lib/billingctx'
 import { continueTimer, linkTargets, linkTimerTo, unlink } from '../lib/links'
+import { capsValue } from '../lib/caps'
 import { ChainChip } from '../components/Chain'
 import { addDays, fmtMDY, fmtShort, startOfWeek, todayISO } from '../lib/dates'
 import { saveFile } from '../lib/platform'
@@ -71,7 +72,7 @@ export function Time() {
                       </option>
                     ))}
                   </select>
-                  <input className="input sm grow" value={t.narrative || ''} placeholder="What you're working on" onChange={(e) => updateTimer(t.id, { narrative: e.target.value })} />
+                  <input className="input sm grow" value={t.narrative || ''} placeholder="What you're working on" onChange={(e) => updateTimer(t.id, { narrative: capsValue(e.target) })} />
                 </div>
                 <div className="tiny ellipsis" style={{ color: startedBeforeToday(t) ? 'var(--amber)' : 'var(--muted)', fontWeight: startedBeforeToday(t) ? 600 : undefined }}>
                   {fmtStarted(t)}
@@ -130,7 +131,7 @@ export function Time() {
                 className="input"
                 value={narr}
                 placeholder="e.g. Review ER records re: timing of catheter insertion"
-                onChange={(e) => setNarr(e.target.value)}
+                onChange={(e) => setNarr(capsValue(e.target))}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') {
                     startTimer({ caseId: caseId || undefined, narrative: narr })

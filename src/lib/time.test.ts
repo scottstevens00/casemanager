@@ -37,7 +37,7 @@ describe('Tabs3 spreadsheet', () => {
       { timekeeperId: '37', tabs3TransactionCode: '1' },
     )
     expect(rows).toHaveLength(2)
-    expect(rows[0]).toMatchObject({ clientId: '2002.001', date: '2026-12-09', timekeeper: '37', description: 'Review plaintiff disclosures.' })
+    expect(rows[0]).toMatchObject({ clientId: '2002.001', date: '2026-12-09', timekeeper: '37', description: 'REVIEW PLAINTIFF DISCLOSURES.' })
     expect(rows[1]).toMatchObject({ clientId: '1001.004', taskCode: 'L210', activityCode: 'A103', hours: 1.2, transactionCode: '1' })
   })
   it('writes one header row then data, with real dates and numbers', () => {
@@ -89,5 +89,14 @@ describe('end of day', () => {
     expect(rs[0].url).toBe('#/time')
     const off = computeReminders({ tasks: [], events: [], cases: [], time: [] }, { ...settings, endOfDayTime: '' }, from, to, now)
     expect(off.some((r) => r.key.startsWith('eod:'))).toBe(false)
+  })
+})
+
+describe('Tabs3 export in caps', () => {
+  it('sends narratives in ALL CAPS unless caps is turned off', () => {
+    const e = { id: 'x', createdAt: 0, updatedAt: 0, caseId: 'c1', date: '2026-12-16', hours: 0.5, narrative: 'Draft answer to complaint.' } as TimeEntry
+    const cases = [{ id: 'c1', name: 'Howell', billingId: '1234', status: 'active', createdAt: 0, updatedAt: 0 }] as Case[]
+    expect(tabs3Rows([e], cases, {})[0].description).toBe('DRAFT ANSWER TO COMPLAINT.')
+    expect(tabs3Rows([e], cases, { billingCaps: false })[0].description).toBe('Draft answer to complaint.')
   })
 })
