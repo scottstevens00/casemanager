@@ -25,6 +25,7 @@ import { onReminders } from './lib/notify'
 import { isNative } from './lib/platform'
 import { useStore } from './lib/store'
 import { MiniTimerHost, miniSupported, openMiniTimer } from './components/MiniTimer'
+import { timerTitle } from './lib/launch'
 import { elapsedMs, fmtElapsed, fmtStarted, pauseTimer, resumeTimer, startedBeforeToday, stopTimer, useTimers } from './lib/timer'
 import { dismissToast, navigate, openDialog, toast, useUI } from './lib/ui'
 import { dayRules } from './lib/actions'
@@ -244,6 +245,7 @@ export function App() {
 
       {addOpen && <AddMenu onPick={onAdd} onClose={() => setAddOpen(false)} />}
       <MiniTimerHost />
+      <WindowTitle />
       {ui.dialogs.map((d, i) => (
         <ErrorBoundary key={i}>
           <DialogHost d={d} />
@@ -287,6 +289,18 @@ function DialogHost({ d }: { d: ReturnType<typeof useUI>['dialogs'][number] }) {
     case 'confirm':
       return <ConfirmDialog d={d} />
   }
+}
+
+/** Shows the running timer in the window title (and so on the taskbar when you hover the app). */
+function WindowTitle() {
+  const timers = useTimers()
+  const s = useStore()
+  const t = timers.find((x) => !x.paused)
+  const title = t ? timerTitle(elapsedMs(t), s.find('cases', t.caseId)?.name || 'General') : 'Case Manager'
+  useEffect(() => {
+    document.title = title
+  }, [title])
+  return null
 }
 
 function TimerWidget() {

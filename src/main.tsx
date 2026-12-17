@@ -8,6 +8,7 @@ import { isNative } from './lib/platform'
 import { store } from './lib/store'
 import { capsExistingEntries, capsExistingNames } from './lib/caps'
 import { loadTimer } from './lib/timer'
+import { initLaunchActions } from './lib/launch'
 import { initialRoute } from './lib/ui'
 import './styles.css'
 
@@ -36,6 +37,7 @@ async function boot() {
       <App />
     </StrictMode>,
   )
+  if (!isNative()) initLaunchActions()
   if (isNative()) {
     await initNativeNotifications()
     const { App: CapApp } = await import('@capacitor/app')

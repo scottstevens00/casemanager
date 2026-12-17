@@ -44,3 +44,12 @@ describe('timers for a drafted entry', () => {
     expect(timerHours(howell)).toBe(2.6)
   })
 })
+
+import { timerTitle } from './launch'
+
+describe('window title while a timer runs', () => {
+  it('shows hours and minutes and the case', () => {
+    expect(timerTitle((42 * 60 + 59) * 1000, 'HOWELL')).toBe('▶ 0:42 · HOWELL')
+    expect(timerTitle((2 * 3600 + 5 * 60) * 1000, 'Bruton')).toBe('▶ 2:05 · Bruton')
+  })
+})

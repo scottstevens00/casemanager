@@ -9,13 +9,48 @@
   "background_color": "#f5f6f8",
   "theme_color": "#13213a",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ],
   "shortcuts": [
-    { "name": "Today", "url": "./#/today" },
-    { "name": "Follow-ups", "url": "./#/followups" },
-    { "name": "Deadline calculator", "url": "./#/calculator" }
-  ]
+    {
+      "name": "Pause / resume timer",
+      "short_name": "Pause / resume",
+      "url": "./?timer=toggle#/time"
+    },
+    {
+      "name": "Stop & log timer",
+      "short_name": "Stop & log",
+      "url": "./?timer=log#/time"
+    },
+    {
+      "name": "Today",
+      "url": "./#/today"
+    },
+    {
+      "name": "Follow-ups",
+      "url": "./#/followups"
+    },
+    {
+      "name": "Deadline calculator",
+      "url": "./#/calculator"
+    }
+  ],
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  }
 }

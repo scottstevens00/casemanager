@@ -1,6 +1,6 @@
 // Case Manager service worker: lets the app open offline and handles notification clicks.
 // It caches only the app's own files. Case data lives in IndexedDB, never in this cache.
-const CACHE = 'cm-v1'
+const CACHE = 'cm-v2'
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest'])).then(() => self.skipWaiting()))
@@ -17,6 +17,11 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return
   const url = new URL(req.url)
   if (url.origin !== location.origin) return
+  // The app manifest: network first, so new taskbar shortcuts and settings reach the installed app.
+  if (url.pathname.endsWith('manifest.webmanifest')) {
+    e.respondWith(fetch(req).catch(() => caches.match(req)))
+    return
+  }
   if (req.mode === 'navigate') {
     // Network first so updates arrive; fall back to the cached shell offline.
     e.respondWith(
