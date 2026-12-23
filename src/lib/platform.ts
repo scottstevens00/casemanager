@@ -49,3 +49,13 @@ export async function copyText(text: string) {
     return ok
   }
 }
+
+/** A time entry's description the way it goes into Tabs3: one line, extra spaces removed. */
+export const tabs3Text = (narrative?: string) => (narrative || '').replace(/\s+/g, ' ').trim()
+
+/** Copies a time entry's description for pasting into Tabs3. */
+export async function copyForTabs3(narrative?: string) {
+  const text = tabs3Text(narrative)
+  if (!text) return false
+  return copyText(text)
+}

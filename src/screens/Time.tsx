@@ -1,10 +1,11 @@
-import { PictureInPicture2, AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, Timer as TimerIcon, X } from 'lucide-react'
+import { Copy, PictureInPicture2, AlertTriangle, CalendarPlus, ChevronLeft, ChevronRight, ClipboardCheck, Download, FileClock, Pause, Play, Plus, Square, Timer as TimerIcon, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { dropDraft, fillDraft, logDraftFromTimer, undoDraftFromTimer } from '../lib/autodraft'
 import { firmPeople, flagsFor } from '../lib/billingctx'
 import { continueTimer, linkTargets, linkTimerTo, unlink } from '../lib/links'
 import { capsValue } from '../lib/caps'
 import { ChainChip } from '../components/Chain'
+import { copyForTabs3 } from '../lib/platform'
 import { miniSupported, openMiniTimer } from '../components/MiniTimer'
 import { addDays, fmtMDY, fmtShort, startOfWeek, todayISO } from '../lib/dates'
 import { saveFile } from '../lib/platform'
@@ -224,7 +225,19 @@ export function Time() {
                       {[t.taskCode, t.activityCode].filter(Boolean).join(' · ') || <span className="muted">—</span>}
                     </td>
                     <td>
-                      {t.narrative}
+                      <span className="row" style={{ alignItems: 'flex-start', gap: 6 }}>
+                        <span className="grow">{t.narrative}</span>
+                        <button
+                          className="icon-btn copy-btn"
+                          title="Copy the description to paste into Tabs3"
+                          onClick={async (e) => {
+                            e.stopPropagation()
+                            toast((await copyForTabs3(t.narrative)) ? 'Copied — paste it into Tabs3' : "Couldn't copy", 'ok')
+                          }}
+                        >
+                          <Copy size={14} />
+                        </button>
+                      </span>
                       {t.linkId && (
                         <>
                           {' '}

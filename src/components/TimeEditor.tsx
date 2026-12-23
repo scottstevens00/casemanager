@@ -1,7 +1,8 @@
-import { AlertTriangle, CalendarPlus, Check as CheckIcon, Link2, Trash2 } from 'lucide-react'
+import { Copy, AlertTriangle, CalendarPlus, Check as CheckIcon, Link2, Trash2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { fmtShort, todayISO } from '../lib/dates'
 import { flagsFor, firmPeople } from '../lib/billingctx'
+import { copyForTabs3 } from '../lib/platform'
 import { useStore } from '../lib/store'
 import { continueEntry, partsOf, unlink } from '../lib/links'
 import { billCaps, capsValue } from '../lib/caps'
@@ -160,7 +161,25 @@ export function TimeEditor({ id, draft }: { id?: string; draft?: Partial<TimeEnt
             ))}
           </select>
         </Field>
-        <Field label="Narrative" className="span-2" help="Codes are suggested from what you type — change them if needed.">
+        <Field
+          label={
+            <span className="row" style={{ justifyContent: 'space-between' }}>
+              <span>Narrative</span>
+              {(t.narrative || '').trim() && (
+                <button
+                  type="button"
+                  className="btn sm"
+                  title="Copy this description to paste into Tabs3"
+                  onClick={async () => toast((await copyForTabs3(t.narrative)) ? 'Copied — paste it into Tabs3' : "Couldn't copy", 'ok')}
+                >
+                  <Copy size={13} /> Copy text
+                </button>
+              )}
+            </span>
+          }
+          className="span-2"
+          help="Codes are suggested from what you type — change them if needed."
+        >
           <textarea
             className="textarea"
             autoFocus={!existing}

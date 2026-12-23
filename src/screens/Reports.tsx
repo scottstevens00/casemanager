@@ -4,6 +4,7 @@ import { addDays, fmtMDY, todayISO } from '../lib/dates'
 import { buildIcs, eventToIcs, taskToIcs, type IcsItem } from '../lib/ics'
 import { copyText, saveFile } from '../lib/platform'
 import { buildWeek, timeXlsx, weeklyEmailText, weeklyXlsx } from '../lib/reports'
+import { downloadTaskList } from '../lib/exports'
 import { useStore } from '../lib/store'
 import { toast } from '../lib/ui'
 import { Field } from '../components/ui'
@@ -71,8 +72,11 @@ export function Reports() {
               {w.totalHours > 0 && <span className="chip blue">{w.totalHours.toFixed(1)} hrs</span>}
             </div>
             <div className="row wrap">
-              <button className="btn primary" onClick={downloadWeekly}>
-                <FileSpreadsheet size={14} /> Download spreadsheet
+              <button className="btn primary" onClick={downloadWeekly} title="This week: what you finished, plus everything open and waiting">
+                <FileSpreadsheet size={14} /> This week's spreadsheet
+              </button>
+              <button className="btn" onClick={() => downloadTaskList()} title="Every task: an Open tab and a Completed tab, with filters on">
+                <FileSpreadsheet size={14} /> Full task list
               </button>
               <button className="btn" onClick={async () => toast((await copyText(email)) ? 'Email text copied — paste it into Outlook' : "Couldn't copy", 'ok')}>
                 <Copy size={14} /> Copy email text

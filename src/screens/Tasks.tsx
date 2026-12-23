@@ -1,8 +1,9 @@
-import { Repeat, Search } from 'lucide-react'
+import { FileSpreadsheet, Repeat, Search } from 'lucide-react'
 import { useState } from 'react'
 import { effectiveDue, sortByDue, sortDate, taskSort } from '../lib/actions'
 import { addDays, todayISO } from '../lib/dates'
 import { inSignOff } from '../lib/sendout'
+import { downloadTaskList } from '../lib/exports'
 import { useStore } from '../lib/store'
 import type { Task, TaskKind, TaskSort } from '../lib/types'
 import { navigate, openDialog } from '../lib/ui'
@@ -75,6 +76,9 @@ export function Tasks({ preset: initialPreset = 'all', followups = false }: { pr
               : `${list.length} ${view === 'done' ? 'completed' : view === 'open' ? 'open' : ''} task${list.length === 1 ? '' : 's'}`}
           </div>
         </div>
+        <button className="btn" onClick={() => downloadTaskList()} title="Every task in a spreadsheet (Open and Completed tabs) to send with your weekly email">
+          <FileSpreadsheet size={14} /> <span className="hide-mobile">Export to Excel</span>
+        </button>
         {followups && (
           <button className="btn primary" onClick={() => openDialog({ type: 'workflow', workflowId: 'letter_sent' })}>
             <Repeat size={14} /> New follow-up
