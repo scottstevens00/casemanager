@@ -95,7 +95,7 @@ export function Today() {
           {pastTurnIn.length > 0 && <Section title="Past your turn-in date" tone="amber" items={pastTurnIn} />}
           <Section title="Today" items={dueToday} empty="Nothing due today." />
           <Section title="Follow-ups to send" icon={<Repeat size={15} />} items={fuDue} empty="No one to chase today." more={fus.length > fuDue.length ? () => navigate('followups') : undefined} moreLabel={`All ${fus.length} open follow-ups`} />
-          {signOff.length > 0 && <Section title="Sign-off and sending" items={signOff} />}
+          {signOff.length > 0 && <Section title="Sign-off and sending" items={signOff} more={() => navigate('qpos')} moreLabel="All QPOs" />}
           <Section title="Coming up this week" items={thisWeek} empty="Nothing else due in the next 7 days." />
         </div>
         <div className="stack">

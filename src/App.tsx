@@ -16,6 +16,7 @@ import {
   Settings as SettingsIcon,
   Square,
   PictureInPicture2,
+  Send,
 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { effectiveDue } from './lib/actions'
@@ -40,6 +41,8 @@ import { Calendar } from './screens/Calendar'
 import { CaseDetail } from './screens/CaseDetail'
 import { Cases } from './screens/Cases'
 import { Reports } from './screens/Reports'
+import { Qpos } from './screens/Qpos'
+import { isQpo, sendStage } from './lib/sendout'
 import { Settings } from './screens/Settings'
 import { Sync } from './screens/Sync'
 import { Tasks } from './screens/Tasks'
@@ -99,6 +102,9 @@ export function App() {
   const overdue = open.filter((t) => t.kind !== 'followup' && (effectiveDue(t) || '9999') < today).length
   const dueToday = open.filter((t) => effectiveDue(t) === today).length
   const fuDue = open.filter((t) => t.kind === 'followup' && (effectiveDue(t) || '9999') <= today).length
+  // QPOs not sent yet; red when one is approved and just needs to go out.
+  const qposOut = open.filter((t) => isQpo(t)).length
+  const qposReady = open.filter((t) => isQpo(t) && sendStage(t) === 'ready').length
   const timeList = s.list('time')
   const drafts = timeList.filter((e) => e.draft).length
   const toReview = timeList.filter((e) => !e.draft && !e.reviewedOn && !e.exportedOn).length
@@ -117,6 +123,9 @@ export function App() {
       break
     case 'followups':
       page = <Tasks key="fu" followups />
+      break
+    case 'qpos':
+      page = <Qpos />
       break
     case 'calendar':
       page = <Calendar />
@@ -178,6 +187,7 @@ export function App() {
         {nav('cases', <Briefcase size={17} />, 'Cases', s.list('cases').filter((c) => c.status === 'active').length)}
         {nav('tasks', <ListChecks size={17} />, 'Tasks', open.filter((t) => t.kind !== 'followup').length)}
         {nav('followups', <Repeat size={17} />, 'Follow-ups', fuDue, fuDue > 0)}
+        {nav('qpos', <Send size={17} />, 'QPOs', qposOut, qposReady > 0)}
         {nav('calendar', <CalendarDays size={17} />, 'Calendar')}
         <div className="nav-section">Tools</div>
         {nav('calculator', <CalcIcon size={17} />, 'Deadline calculator')}
